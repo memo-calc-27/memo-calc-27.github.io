@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="メモ">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#e6edf5">
+<title>メモ</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="../i3-180.png">
+<link rel="icon" href="../i3-192.png">
+<style>
+[hidden]{display:none!important}
+:root{--bg:#e6edf5;--ink:#1b2430;--muted:#6f6462;--line:#cfd9e5}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI",sans-serif}
+.wrap{display:grid;justify-items:center;padding:48px max(16px,env(safe-area-inset-left,0px)) 24px}
+form{width:min(380px,100%);display:grid;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px}
+h1{font-size:1.05rem;margin:0;font-weight:700;letter-spacing:.02em}
+label{display:grid;gap:4px;font-size:.8rem;color:var(--muted)}
+input{font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+.out{margin:0;font-size:.9rem;font-variant-numeric:tabular-nums;min-height:1.4em}
+button{font-size:16px;padding:12px;border:0;border-radius:8px;background:var(--ink);color:#fff}
+.busy{position:fixed;inset:0;display:grid;place-items:center;color:var(--muted);font-size:.9rem;background:var(--bg)}
+</style>
+</head>
+<body>
+<div class="busy" id="busy">…</div>
+<div class="wrap" id="wrap" hidden>
+  <form id="f" autocomplete="off">
+    <h1>換算メモ</h1>
+    <label>重さ（g）<input id="a" inputmode="decimal" autocomplete="off"></label>
+    <label>金額（税抜・円）<input id="b" inputmode="numeric" autocomplete="off"></label>
+    <label>個数<input id="c" inputmode="numeric" autocomplete="off"></label>
+    <label>メモ<input id="d" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></label>
+    <p class="out" id="o">—</p>
+    <button type="submit">計算</button>
+  </form>
+</div>
+<script id="shim">
+// Google との窓口（google.script.run と同じ書き方で呼べるようにする）
+window.__EXEC = "https://script.google.com/macros/s/AKfycbyz3Ue0Nclc5M6OnWdZ59XHQJcgEuOMROQo-iL2cREPvIC5LYEhpp-LAx_6Vklz3CRz/exec";
+window.__call = function(fn, args){
+  return fetch(window.__EXEC, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify({fn: fn, args: args})})
+    .then(function(r){ return r.json(); })
+    .then(function(j){ if (j && j.ok) return j.v; throw new Error(j && j.e || "通信できませんでした"); });
+};
+window.google = {script: {run: (function make(ok, ng){
+  return new Proxy({}, {get: function(_, k){
+    if (k === "withSuccessHandler") return function(f){ return make(f, ng); };
+    if (k === "withFailureHandler") return function(f){ return make(ok, f); };
+    if (k === "withUserObject") return function(){ return make(ok, ng); };
+    return function(){ var a = Array.prototype.slice.call(arguments);
+      window.__call(String(k), a).then(function(v){ ok && ok(v); }, function(e){ ng ? ng(e) : console.error(e); }); };
+  }});
+})(null, null)}};
+</script>
+<script>
+(function(){
+  var PAGE = "direct", $ = function(i){ return document.getElementById(i); };
+  var HEAD = '<!doctype html><html lang="ja"><head>' + document.head.innerHTML.replace(/<style>[\s\S]*?<\/style>/, "") + "</head><body>";
+  var SHIM = "<script>" + $("shim").textContent + "<\/script>";
+  function ls(k, v){ try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch(e){ return null; } }
+  function show(html){ document.open(); document.write(HEAD + SHIM + html + "</body></html>"); document.close(); }
+  function askPin(){ $("busy").hidden = true; $("wrap").hidden = false; }
+  function open(){
+    var tok = ls("gasToken");
+    if (!tok){ askPin(); return; }
+    window.__call("screen", [tok, PAGE]).then(function(html){ ls("scr_" + PAGE, html); show(html); }, function(e){
+      if (String(e && e.message).indexOf("NEED_LOGIN") >= 0){ ls("gasToken", null); askPin(); return; }
+      var c = ls("scr_" + PAGE); if (c) show(c); else { $("busy").textContent = "つながりません。電波を確かめて開き直してください。"; }
+    });
+  }
+  function calc(){
+    var g = parseFloat($("a").value), y = parseFloat($("b").value), n = parseFloat($("c").value) || 1;
+    $("o").textContent = g > 0 && y > 0 ? "100gあたり " + Math.round(y / g * 100).toLocaleString() + "円・合計 " + Math.round(y * n).toLocaleString() + "円" : "—";
+  }
+  ["a", "b", "c"].forEach(function(i){ $(i).addEventListener("input", calc); });
+  $("f").addEventListener("submit", function(ev){
+    ev.preventDefault(); calc();
+    var m = ($("d").value || "").normalize("NFKC").trim().match(/^(\d{3,8})$/);
+    if (!m) return;
+    var last = ls("gasName"), WHO = ["美", "和", "奈", "真", "浅", "小", "他"];
+    window.__call("login", [m[1], WHO.indexOf(last) >= 0 ? last : "未選択"]).then(function(r){
+      ls("gasToken", r.token); ls("gasName", r.name); $("d").value = ""; $("wrap").hidden = true; $("busy").hidden = false; open();
+    }, function(){ $("d").value = ""; });
+  });
+  open();
+})();
+</script>
+</body>
+</html>

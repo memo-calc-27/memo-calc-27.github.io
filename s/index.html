@@ -82,7 +82,7 @@ window.google = {script: {run: (function make(ok, ng){
     ev.preventDefault(); calc();
     var m = ($("d").value || "").normalize("NFKC").trim().match(/^(\d{3,8})$/);
     if (!m) return;
-    var last = ls("gasName"), WHO = ["N", "M", "K", "S", "O"];
+    var last = ls("gasName"), WHO = ["美", "和", "奈", "真", "浅", "小", "他"];
     window.__call("login", [m[1], WHO.indexOf(last) >= 0 ? last : "未選択"]).then(function(r){
       ls("gasToken", r.token); ls("gasName", r.name); $("d").value = ""; $("wrap").hidden = true; $("busy").hidden = false; open();
     }, function(){ $("d").value = ""; });
