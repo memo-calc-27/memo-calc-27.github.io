@@ -242,7 +242,7 @@ function drawBags(){
   $("bagNow").textContent = "いま「" + bagLabel(st.cur) + "」の袋に入れています。袋を押すと切りかわります。";
 }
 function saveFree(){ var b = st.bags[st.cur]; if (b) b.free = $("free").value.trim(); }
-function goBag(k){ saveFree(); st.cur = k; $("free").value = st.bags[k].free; drawItems(); }
+function goBag(k){ saveFree(); delArm = 0; $("bagDel").textContent = "この袋を消す"; st.cur = k; $("free").value = st.bags[k].free; drawItems(); }
 $("bagOn").addEventListener("click", function(){
   saveFree();
   if (!st.bagOn){ st.bagOn = true; if (st.bags.length < 2) st.bags.push({name: "", qty: {}, free: ""}); }
@@ -260,12 +260,15 @@ $("bagTabs").addEventListener("click", function(e){
   else goBag(+v);
 });
 $("bagName").addEventListener("input", function(){ st.bags[st.cur].name = this.value; drawBags(); });
-$("bagDel").addEventListener("click", function(){  // 消す袋の中身は1つ目へ
+// この袋を消す：中身ごと消す（しんや 12/3）。中身がある時は、まちがい防止に2回押しで消す
+var delArm = 0;
+$("bagDel").addEventListener("click", function(){
   if (st.bags.length < 2) return; saveFree();
-  var del = st.bags.splice(st.cur, 1)[0], to = st.bags[0];
-  for (var k in del.qty) to.qty[k] = Math.min(99, (to.qty[k] || 0) + del.qty[k]);
-  if (del.free) to.free = to.free ? to.free + "、" + del.free : del.free;
-  st.cur = 0; $("free").value = to.free; drawItems();
+  var b = st.bags[st.cur], has = bagCount(b) > 0 || !!b.free;
+  if (has && Date.now() - delArm > 4000){ delArm = Date.now(); this.textContent = "もう一度押すと中身ごと消えます"; var me = this; setTimeout(function(){ if (Date.now() - delArm >= 4000) me.textContent = "この袋を消す"; }, 4000); return; }
+  delArm = 0; this.textContent = "この袋を消す";
+  st.bags.splice(st.cur, 1);
+  st.cur = 0; $("free").value = st.bags[0].free; drawItems();
 });
 $("items").addEventListener("toggle", function(e){ var d = e.target; if (d.matches && d.matches("details.cat")) st.open[d.getAttribute("data-c")] = d.open; }, true);
 $("items").addEventListener("click", function(e){
