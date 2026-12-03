@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<title>ご注文フォーム（テスト）</title>
+<title>金城おばあさんの店 ご注文フォーム</title>
 <style>
 :root{--bg:#f6f3f2;--card:#fff;--ink:#231c1b;--muted:#6f6462;--line:#e3dad8;--red:#b3261e;--red-soft:#fbe9e7;--green:#06c755;--green-dark:#04a646;--amber-soft:#fdf1d8;--amber:#8a5a00}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -83,7 +83,7 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
 </style>
 </head>
 <body>
-<div class="test">テスト中です（実際の注文にはなりません）</div>
+<div class="test" id="testBand" hidden>テスト中です（実際の注文にはなりません）</div>
 <div class="boot" id="boot">読み込んでいます…</div>
 <div class="wrap">
 
@@ -185,7 +185,8 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
 // しんやが LINE Developers で作った LIFF の ID と、書き込み先（Apps Script のウェブアプリ）
 var LIFF_ID = "2012955989-Ht9Cvl76";
 var GAS_URL = "https://script.google.com/macros/s/AKfycbzgKgZXXheMVShFCWz5ggczNmI9dxaGN_6pbNe_jmO_etqxcAW4yTkLQMB7Vj2pxyX8/exec";
-var TEST = true;
+var TEST = false;   // 2026-12-03 本番（しんや「本番に入れたい」）。true にすると赤い帯と「（テスト）」が出る
+if (TEST) document.getElementById("testBand").hidden = false;
 var PREFS = ["北海道","青森","岩手","宮城","秋田","山形","福島","茨城","栃木","群馬","埼玉","千葉","東京","神奈川","新潟","富山","石川","福井","山梨","長野","岐阜","静岡","愛知","三重","滋賀","京都","大阪","兵庫","奈良","和歌山","鳥取","島根","岡山","広島","山口","徳島","香川","愛媛","高知","福岡","佐賀","長崎","熊本","大分","宮崎","鹿児島","沖縄"];
 var prefFull = function(p){ return p === "北海道" ? p : p === "東京" ? "東京都" : (p === "大阪" || p === "京都") ? p + "府" : p + "県"; };
 // 商品（2026-12-03 の商品マスタ・受付アプリの値段表から。税抜。業務用の大きな規格（4kg以上・一斗缶・1ケース）と量り売りは出さない）
