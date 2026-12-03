@@ -86,7 +86,8 @@ details.cat summary .cnt{background:var(--green);color:#fff;border-radius:999px;
       <label class="f">郵便番号<span class="req">必須</span><input id="zip" inputmode="numeric" autocomplete="postal-code" placeholder="例）544-0031" maxlength="8"></label>
       <label class="f">都道府県<span class="req">必須</span><select id="pref" autocomplete="address-level1"><option value="">選ぶ</option></select></label>
     </div>
-    <label class="f">ご住所（市区町村から）<span class="req">必須</span><input id="addr" autocomplete="street-address" placeholder="例）大阪市生野区鶴橋1-1-14 ○○マンション101"></label>
+    <label class="f">ご住所（市区町村から）<span class="req">必須</span><input id="addr" autocomplete="address-line1" placeholder="例）大阪市生野区鶴橋1-1-14 ○○マンション101"></label>
+    <p class="hint" id="zipHint" style="margin:-6px 0 0">郵便番号を入れると、市区町村まで自動で入ります。</p>
   </div>
 
   <div class="card">
@@ -213,13 +214,47 @@ $("pay").addEventListener("click", function(e){
   st.pay = b.getAttribute("data-v");
   Array.prototype.forEach.call($("pay").querySelectorAll("button"), function(x){ x.classList.toggle("on", x === b); });
 });
-// 郵便番号はハイフンを自動で
-$("zip").addEventListener("input", function(){ var d = this.value.replace(/[^0-9０-９]/g, "").replace(/[０-９]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 65248); }).slice(0, 7); this.value = d.length > 3 ? d.slice(0, 3) + "-" + d.slice(3) : d; });
+// 郵便番号はハイフンを自動で。7けたそろったら、県と市区町村を自動で入れる（zipcloud）
+var lastZip = "";
+$("zip").addEventListener("input", function(){
+  var d = this.value.replace(/[^0-9０-９]/g, "").replace(/[０-９]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 65248); }).slice(0, 7);
+  this.value = d.length > 3 ? d.slice(0, 3) + "-" + d.slice(3) : d;
+  if (d.length === 7 && d !== lastZip){ lastZip = d; zipLookup(d); }
+});
+var ZIPR = null;
+function zipLookup(d){
+  fetch("https://zipcloud.ibsnet.co.jp/api/search?zipcode=" + d).then(function(r){ return r.json(); }).then(function(j){
+    var r = j && j.results && j.results[0]; if (!r) return;
+    ZIPR = r;
+    var pf = r.address1.replace(/[都府県]$/, ""); if (PREFS.indexOf(pf) >= 0) $("pref").value = pf;
+    $("addr").value = mergeAddr($("addr").value);
+  }).catch(function(){});
+}
+// 郵便番号で分かった市区町村＋町域を頭にそろえる（番地・建物はそのまま）
+function mergeAddr(v){
+  var cur = cleanAddr(v); if (!ZIPR) return cur;
+  var town = ZIPR.address2 + ZIPR.address3;
+  if (!cur || town.indexOf(cur) === 0) return town;
+  if (cur.indexOf(town) === 0) return cur;
+  var keys = [ZIPR.address3, ZIPR.address2.replace(/^.+?市(?=.+区$)/, ""), ZIPR.address2];  // 町域 → 区 → 市区町村 の順で探す
+  for (var i = 0; i < keys.length; i++){
+    var k = keys[i], at = k ? cur.indexOf(k) : -1;
+    if (at >= 0) return town + cur.slice(at + k.length).replace(/^\s+/, (i === 0 ? "" : " ")).replace(new RegExp("^" + ZIPR.address3), "");
+  }
+  return town + cur;
+}
+// iPhone の自動入力で「5440031, 大阪府 生野区鶴橋, 1-1-14」のように入った時に、郵便番号・県・区切りを外す
+function cleanAddr(v){
+  v = String(v || "").replace(/〒?\s*\d{3}-?\d{4}\s*,?/, "").replace(/[,、]\s*/g, " ").trim();
+  var pf = PREFS.map(prefFull).filter(function(p){ return v.indexOf(p) === 0; })[0]; if (pf) v = v.slice(pf.length).trim();
+  return v.replace(/\s+/g, " ").replace(/^(\S+[市区町村郡]) (\S)/, "$1$2");
+}
+$("addr").addEventListener("change", function(){ this.value = mergeAddr(this.value); });
 
 function collect(){
   var items = ITEMS.filter(function(i){ return (st.qty[i.key] || 0) > 0; }).map(function(i){ return {code: i.code, name: i.name, size: i.size, price: i.price, qty: st.qty[i.key]}; });
   var free = $("free").value.trim(); if (free) items.push({code: "", name: "", size: "", price: 0, qty: 0, free: free});
-  return {name: $("name").value.trim(), yomi: $("yomi").value.trim(), tel: $("tel").value.trim(), zip: $("zip").value.trim(), pref: $("pref").value, addr: $("addr").value.trim(),
+  return {name: $("name").value.trim(), yomi: $("yomi").value.trim(), tel: $("tel").value.trim(), zip: $("zip").value.trim(), pref: $("pref").value, addr: cleanAddr($("addr").value),
     date: $("date").value, slot: $("slot").value, pay: st.pay, note: $("note").value.trim(), items: items, hp: $("hp").value, dev: dev};
 }
 function check(d){
