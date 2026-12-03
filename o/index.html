@@ -39,6 +39,21 @@ details.cat summary .cnt{background:var(--green);color:#fff;border-radius:999px;
 .pk .sz{flex:1;min-width:0;font-size:.9rem}
 .pk .sz span{color:var(--muted);font-size:.85rem;margin-left:6px}
 .pk.on .sz{font-weight:700}
+.last{background:#e9f9ef;border:1px solid #bfe8cd;border-radius:12px;padding:12px 14px;margin:0 0 10px}
+.last .t{font-size:.8rem;color:var(--green-dark);font-weight:700;margin:0 0 4px}
+.last .a{white-space:pre-wrap;font-size:.95rem;margin:0 0 10px}
+.last .btn{width:100%;min-width:0;padding:10px;font-size:.9rem}
+.bagbtn{display:block;width:100%;text-align:left;padding:12px 14px;border:2px solid var(--line);border-radius:12px;background:#fff;font-size:1rem;font-family:inherit;color:var(--ink);margin:0 0 10px}
+.bagbtn::before{content:"□";margin-right:8px;color:var(--muted)}
+.bagbtn.on{border-color:var(--green);background:#e9f9ef;font-weight:700}
+.bagbtn.on::before{content:"☑";color:var(--green)}
+.bagbtn small{display:block;color:var(--muted);font-size:.78rem;font-weight:400;margin-top:2px}
+.bagtabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.bagtabs button{padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:.9rem;font-family:inherit;color:var(--ink)}
+.bagtabs button.on{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
+.bagtabs button.add{border-style:dashed;color:var(--green-dark)}
+.bagrow{display:flex;gap:8px;align-items:flex-end;margin:0 0 10px}
+.bagrow .btn{padding:12px;font-size:.85rem;white-space:nowrap}
 .step{display:flex;align-items:center;gap:6px}
 .step button{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:1.3rem;line-height:1;color:var(--ink)}
 .step b{min-width:22px;text-align:center;font-size:1.05rem}
@@ -79,6 +94,12 @@ details.cat summary .cnt{background:var(--green);color:#fff;border-radius:999px;
 
   <div class="card">
     <h2><span class="n">1</span>お届け先</h2>
+    <div class="last" id="lastBox" hidden>
+      <p class="t">前回と同じお届け先にお送りします</p>
+      <p class="a" id="lastTxt"></p>
+      <button type="button" class="btn sub" id="lastEdit">お届け先を変える</button>
+    </div>
+    <div id="addrForm">
     <label class="f">お名前<span class="req">必須</span><input id="name" autocomplete="name" placeholder="例）金城 花子"></label>
     <label class="f">よみがな<input id="yomi" placeholder="例）かねしろ はなこ"></label>
     <label class="f">電話番号<span class="req">必須</span><input id="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="例）090-1234-5678"></label>
@@ -88,6 +109,7 @@ details.cat summary .cnt{background:var(--green);color:#fff;border-radius:999px;
     </div>
     <label class="f">ご住所（市区町村から）<span class="req">必須</span><input id="addr" autocomplete="address-line1" placeholder="例）大阪市生野区鶴橋1-1-14 ○○マンション101"></label>
     <p class="hint" id="zipHint" style="margin:-6px 0 0">郵便番号を入れると、市区町村まで自動で入ります。</p>
+    </div>
   </div>
 
   <div class="card">
@@ -106,6 +128,12 @@ details.cat summary .cnt{background:var(--green);color:#fff;border-radius:999px;
 
   <div class="card">
     <h2><span class="n">3</span>ご注文の商品</h2>
+    <button type="button" class="bagbtn" id="bagOn">袋で分ける<small>1つの箱の中で、渡す方ごとに袋を分けます（例：お兄さん用・妹さん用）。お届け先・お支払い・送料は1つです。</small></button>
+    <div id="bagBox" hidden>
+      <div class="bagtabs" id="bagTabs"></div>
+      <div class="bagrow"><label class="f" style="flex:1;margin:0">この袋の名前<input id="bagName" placeholder="例）お兄さん用" maxlength="20"></label><button type="button" class="btn sub" id="bagDel">この袋を消す</button></div>
+      <p class="note" id="bagNow" style="margin:0 0 10px"></p>
+    </div>
     <p class="hint" style="margin:0 0 10px">分類を押すと商品が出ます。値段は税抜です。</p>
     <div id="items"></div>
     <label class="f" style="margin-top:12px">量り売り・ほかの商品（自由にお書きください）<input id="free" placeholder="例）チャンジャ 500g、豚肉 1kg"></label>
@@ -165,7 +193,12 @@ var ITEMS = [];
 PRODUCTS.forEach(function(p){ p.packs.forEach(function(k, n){ ITEMS.push({key: p.code + "_" + n, cat: p.cat, code: p.code, name: p.name, size: k.s, price: k.y}); }); });
 var CATS = []; PRODUCTS.forEach(function(p){ if (CATS.indexOf(p.cat) < 0) CATS.push(p.cat); });
 var $ = function(id){ return document.getElementById(id); };
-var st = {pay: "", qty: {}, open: {}, sending: false};
+var st = {pay: "", open: {}, sending: false, bagOn: false, cur: 0, bags: [{name: "", qty: {}, free: ""}]};
+// 袋で分ける：袋ごとに数と自由記入を持つ。分けない時は袋1つだけ
+var cq = function(){ return st.bags[st.cur].qty; };
+var bagLabel = function(k){ return (st.bags[k].name || "").trim() || (k + 1) + "つ目"; };
+var bagCount = function(b){ var n = 0; for (var k in b.qty) n += b.qty[k]; return n; };
+var splitOn = function(){ return st.bagOn && st.bags.length > 1; };
 var dev = "";
 try { dev = localStorage.getItem("lineFormDev") || ""; if (!dev){ dev = "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); localStorage.setItem("lineFormDev", dev); } } catch (e) { dev = "d" + Math.random().toString(36).slice(2, 10); }
 var yen = function(n){ return Number(n).toLocaleString("ja-JP") + "円"; };
@@ -188,7 +221,7 @@ function drawItems(){
     var cnt = 0;
     var body = PRODUCTS.filter(function(p){ return p.cat === c; }).map(function(p){
       var rows = p.packs.map(function(k, n){
-        var key = p.code + "_" + n, q = st.qty[key] || 0; cnt += q;
+        var key = p.code + "_" + n, q = cq()[key] || 0; cnt += q;
         return '<div class="pk' + (q ? " on" : "") + '"><div class="sz">' + esc(k.s) + '<span>' + yen(k.y) + '</span></div>'
           + '<div class="step"><button type="button" data-k="' + key + '" data-d="-1" aria-label="' + esc(p.name + " " + k.s) + 'をへらす">−</button><b>' + q + '</b><button type="button" data-k="' + key + '" data-d="1" aria-label="' + esc(p.name + " " + k.s) + 'をふやす">＋</button></div></div>';
       }).join("");
@@ -196,19 +229,56 @@ function drawItems(){
     }).join("");
     return '<details class="cat" data-c="' + esc(c) + '"' + (st.open[c] ? " open" : "") + '><summary>' + esc(c) + (cnt ? '<span class="cnt">' + cnt + '点</span>' : "") + '</summary>' + body + '</details>';
   }).join("");
+  drawBags();
   drawSum();
 }
+function drawBags(){
+  $("bagOn").classList.toggle("on", st.bagOn); $("bagBox").hidden = !st.bagOn;
+  if (!st.bagOn) return;
+  $("bagTabs").innerHTML = st.bags.map(function(b, k){ var n = bagCount(b) + (b.free ? 1 : 0); return '<button type="button" data-bag="' + k + '"' + (k === st.cur ? ' class="on"' : "") + '>' + esc(bagLabel(k)) + (n ? "　" + bagCount(b) + "点" + (b.free ? "＋" : "") : "") + '</button>'; }).join("")
+    + (st.bags.length < 10 ? '<button type="button" class="add" data-bag="add">＋ 袋を足す</button>' : "");
+  if (document.activeElement !== $("bagName")) $("bagName").value = st.bags[st.cur].name;
+  $("bagDel").hidden = st.bags.length < 2;
+  $("bagNow").textContent = "いま「" + bagLabel(st.cur) + "」の袋に入れています。袋を押すと切りかわります。";
+}
+function saveFree(){ var b = st.bags[st.cur]; if (b) b.free = $("free").value.trim(); }
+function goBag(k){ saveFree(); st.cur = k; $("free").value = st.bags[k].free; drawItems(); }
+$("bagOn").addEventListener("click", function(){
+  saveFree();
+  if (!st.bagOn){ st.bagOn = true; if (st.bags.length < 2) st.bags.push({name: "", qty: {}, free: ""}); }
+  else {  // やめる：中身を1つにまとめる
+    var all = {qty: {}, free: []};
+    st.bags.forEach(function(b){ for (var k in b.qty) all.qty[k] = Math.min(99, (all.qty[k] || 0) + b.qty[k]); if (b.free) all.free.push(b.free); });
+    st.bagOn = false; st.bags = [{name: "", qty: all.qty, free: all.free.join("、")}];
+  }
+  st.cur = 0; $("free").value = st.bags[0].free; drawItems();
+});
+$("bagTabs").addEventListener("click", function(e){
+  var b = e.target.closest("button[data-bag]"); if (!b) return;
+  var v = b.getAttribute("data-bag");
+  if (v === "add"){ saveFree(); st.bags.push({name: "", qty: {}, free: ""}); goBag(st.bags.length - 1); $("bagName").focus(); }
+  else goBag(+v);
+});
+$("bagName").addEventListener("input", function(){ st.bags[st.cur].name = this.value; drawBags(); });
+$("bagDel").addEventListener("click", function(){  // 消す袋の中身は1つ目へ
+  if (st.bags.length < 2) return; saveFree();
+  var del = st.bags.splice(st.cur, 1)[0], to = st.bags[0];
+  for (var k in del.qty) to.qty[k] = Math.min(99, (to.qty[k] || 0) + del.qty[k]);
+  if (del.free) to.free = to.free ? to.free + "、" + del.free : del.free;
+  st.cur = 0; $("free").value = to.free; drawItems();
+});
 $("items").addEventListener("toggle", function(e){ var d = e.target; if (d.matches && d.matches("details.cat")) st.open[d.getAttribute("data-c")] = d.open; }, true);
 $("items").addEventListener("click", function(e){
   var b = e.target.closest("button[data-k]"); if (!b) return;
-  var k = b.getAttribute("data-k"); st.qty[k] = Math.max(0, Math.min(99, (st.qty[k] || 0) + (+b.getAttribute("data-d")))); drawItems();
+  var k = b.getAttribute("data-k"), q = cq(); q[k] = Math.max(0, Math.min(99, (q[k] || 0) + (+b.getAttribute("data-d")))); if (!q[k]) delete q[k]; drawItems();
 });
 function drawSum(){
-  var n = 0, y = 0; ITEMS.forEach(function(i){ var q = st.qty[i.key] || 0; n += q; y += q * i.price; });
-  var free = $("free").value.trim();
+  saveFree();
+  var n = 0, y = 0, free = "";
+  st.bags.forEach(function(b){ ITEMS.forEach(function(i){ var q = b.qty[i.key] || 0; n += q; y += q * i.price; }); if (b.free) free = b.free; });
   $("sum").innerHTML = n || free ? (n ? n + "点　" : "") + (free ? "＋自由記入" : "") + "<b>" + (y ? "商品 " + yen(y) + "（税抜）" : "") + "</b>" : "商品を選んでください";
 }
-$("free").addEventListener("input", drawSum);
+$("free").addEventListener("input", function(){ drawSum(); drawBags(); });
 $("pay").addEventListener("click", function(e){
   var b = e.target.closest("button[data-v]"); if (!b) return;
   st.pay = b.getAttribute("data-v");
@@ -228,6 +298,7 @@ function zipLookup(d){
     ZIPR = r;
     var pf = r.address1.replace(/[都府県]$/, ""); if (PREFS.indexOf(pf) >= 0) $("pref").value = pf;
     $("addr").value = mergeAddr($("addr").value);
+    if (!$("lastBox").hidden) showLast();
   }).catch(function(){});
 }
 // 郵便番号で分かった市区町村＋町域を頭にそろえる（番地・建物はそのまま）
@@ -252,17 +323,24 @@ function cleanAddr(v){
 $("addr").addEventListener("change", function(){ this.value = mergeAddr(this.value); });
 
 function collect(){
-  var items = ITEMS.filter(function(i){ return (st.qty[i.key] || 0) > 0; }).map(function(i){ return {code: i.code, name: i.name, size: i.size, price: i.price, qty: st.qty[i.key]}; });
-  var free = $("free").value.trim(); if (free) items.push({code: "", name: "", size: "", price: 0, qty: 0, free: free});
+  saveFree();
+  var split = splitOn(), items = [];
+  st.bags.forEach(function(b, k){
+    ITEMS.forEach(function(i){ var q = b.qty[i.key] || 0; if (q) items.push(Object.assign({code: i.code, name: i.name, size: i.size, price: i.price, qty: q}, split ? {bag: k} : {})); });
+    if (b.free) items.push(Object.assign({code: "", name: "", size: "", price: 0, qty: 0, free: b.free}, split ? {bag: k} : {}));
+  });
+  var bags = split ? st.bags.map(function(b, k){ return {name: bagLabel(k)}; }) : [];
   return {name: $("name").value.trim(), yomi: $("yomi").value.trim(), tel: $("tel").value.trim(), zip: $("zip").value.trim(), pref: $("pref").value, addr: cleanAddr($("addr").value),
-    date: $("date").value, slot: $("slot").value, pay: st.pay, note: $("note").value.trim(), items: items, hp: $("hp").value, dev: dev};
+    date: $("date").value, slot: $("slot").value, pay: st.pay, note: $("note").value.trim(), items: items, bags: bags, hp: $("hp").value, dev: dev};
 }
 function check(d){
   var ng = [], mark = function(id, bad, label){ $(id).classList.toggle("ng", bad); if (bad) ng.push(label); };
   mark("name", !d.name, "お名前"); mark("tel", d.tel.replace(/[^0-9]/g, "").length < 10, "電話番号");
   mark("zip", d.zip.replace(/[^0-9]/g, "").length !== 7, "郵便番号"); mark("pref", !d.pref, "都道府県"); mark("addr", !d.addr, "ご住所");
   mark("date", !d.date || d.date < $("date").min, "お届け希望日");
+  if ($("addrForm").hidden && ["お名前", "電話番号", "郵便番号", "都道府県", "ご住所"].some(function(x){ return ng.indexOf(x) >= 0; })){ $("addrForm").hidden = false; $("lastBox").hidden = true; }
   if (!d.pay) ng.push("お支払い"); if (!d.items.length) ng.push("ご注文の商品");
+  else if (d.bags.length){ var empty = d.bags.filter(function(b, k){ return !d.items.some(function(i){ return i.bag === k; }); }).map(function(b){ return "「" + b.name + "」"; }); if (empty.length) ng.push(empty.join("") + "の袋の商品"); }
   return ng;
 }
 function show(v){
@@ -280,8 +358,12 @@ $("go").addEventListener("click", function(){
   $("err").hidden = true;
   var kv = function(k, v){ return "<span>" + k + "</span><b>" + esc(v || "（なし）") + "</b>"; };
   var sub = 0;
-  var it = d.items.map(function(i){ sub += i.price * i.qty; return i.free ? "自由記入：" + i.free : i.name + "（" + i.size + "）× " + i.qty + "　" + yen(i.price * i.qty); }).join("\n");
-  if (sub) it += "\n商品の小計 " + yen(sub) + "（税抜）";
+  var row = function(i){ sub += i.price * i.qty; return i.free ? "自由記入：" + i.free : i.name + "（" + i.size + "）× " + i.qty + "　" + yen(i.price * i.qty); };
+  var it = d.bags.length ? d.bags.map(function(b, k){
+    var s0 = sub, rows = d.items.filter(function(i){ return i.bag === k; }).map(row).join("\n");
+    return "■ " + b.name + "\n" + rows + (sub > s0 ? "\n（この袋 " + yen(sub - s0) + "）" : "");
+  }).join("\n\n") : d.items.map(row).join("\n");
+  if (sub) it += "\n\n商品の小計 " + yen(sub) + "（税抜）";
   $("cfKv").innerHTML = kv("お名前", d.name + (d.yomi ? "（" + d.yomi + "）" : "")) + kv("電話番号", d.tel) + kv("お届け先", "〒" + d.zip + "\n" + prefFull(d.pref) + d.addr)
     + kv("お届け日", md(d.date) + "　" + (d.slot || "時間指定なし")) + kv("お支払い", d.pay === "振込" ? "お振込み" : "代引き") + kv("商品", it) + kv("ひとこと", d.note);
   $("err2").hidden = true; show("vCf");
@@ -301,7 +383,11 @@ function send(d){
       if (window.liff && liff.isInClient && liff.isInClient()){
         $("close").hidden = false;
         var lines = ["【ご注文" + (TEST ? "（テスト）" : "") + "】" + r.no, d.name + " 様", md(d.date) + " " + (d.slot || "時間指定なし"), (d.pay === "振込" ? "お振込み" : "代引き")]
-          .concat(d.items.map(function(i){ return i.free ? "・" + i.free : "・" + i.name + "（" + i.size + "）×" + i.qty; }));
+          .concat((function(){
+            var m = function(i){ return i.free ? "・" + i.free : "・" + i.name + "（" + i.size + "）×" + i.qty; };
+            if (!d.bags.length) return d.items.map(m);
+            var out = []; d.bags.forEach(function(b, k){ out.push("■" + b.name); d.items.filter(function(i){ return i.bag === k; }).forEach(function(i){ out.push(m(i)); }); }); return out;
+          })());
         liff.sendMessages([{type: "text", text: lines.join("\n").slice(0, 4900)}]).then(function(){ $("sentNote").hidden = false; }).catch(function(){});
       }
     })
@@ -309,15 +395,37 @@ function send(d){
 }
 $("close").addEventListener("click", function(){ try { liff.closeWindow(); } catch (e) {} });
 $("again").addEventListener("click", function(){
-  st.qty = {}; $("free").value = ""; $("note").value = ""; drawItems(); show("vIn");
+  st.bagOn = false; st.cur = 0; st.bags = [{name: "", qty: {}, free: ""}]; $("free").value = ""; $("note").value = ""; drawItems(); show("vIn"); if (!$("lastBox").hidden || $("addrForm").hidden) showLast();
 });
 drawItems();
 var LINE = {};
+// リピーターさん：前回のお届け先（LINE で確かめた本人の分だけ、受け口が返す）を入れて、入力を省く
+function showLast(){
+  $("lastTxt").textContent = $("name").value + " 様　" + $("tel").value + "\n〒" + $("zip").value + "　" + prefFull($("pref").value) + $("addr").value;
+  $("lastBox").hidden = false; $("addrForm").hidden = true;
+}
+function loadLast(){
+  if (!LINE.idToken || !GAS_URL) return;
+  fetch(GAS_URL, {method: "POST", body: JSON.stringify({action: "last", idToken: LINE.idToken}), headers: {"Content-Type": "text/plain;charset=utf-8"}})
+    .then(function(r){ return r.json(); })
+    .then(function(r){
+      var L = r && r.ok && r.last; if (!L || !L.name || !L.addr) return;
+      if ($("name").value || $("addr").value) return;   // もう打ち始めていたら触らない
+      $("name").value = L.name; $("yomi").value = L.yomi || ""; $("tel").value = L.tel || "";
+      var z = String(L.zip || "").replace(/[^0-9]/g, ""); $("zip").value = z.length === 7 ? z.slice(0, 3) + "-" + z.slice(3) : z; lastZip = z;
+      if (PREFS.indexOf(L.pref) >= 0) $("pref").value = L.pref;
+      $("addr").value = cleanAddr(L.addr); if (z.length === 7) zipLookup(z);   // 市区町村が抜けていても郵便番号でそろえる
+      if (L.slot && !$("slot").value && Array.prototype.some.call($("slot").options, function(o){ return o.value === L.slot; })) $("slot").value = L.slot;
+      if (L.pay && !st.pay){ var b = $("pay").querySelector('button[data-v="' + L.pay + '"]'); if (b) b.click(); }
+      showLast();
+    }).catch(function(){});
+}
+$("lastEdit").addEventListener("click", function(){ $("lastBox").hidden = true; $("addrForm").hidden = false; $("name").focus(); });
 function boot(){
   if (!window.liff){ $("boot").textContent = "LINEの部品が読み込めませんでした。電波のよい所で開き直してください。"; return; }
   liff.init({liffId: LIFF_ID}).then(function(){
     if (!liff.isLoggedIn()){ liff.login({redirectUri: location.href}); return; }   // LINEの外のブラウザで開いた時だけ
-    LINE.idToken = liff.getIDToken() || "";
+    LINE.idToken = liff.getIDToken() || ""; loadLast();
     return liff.getProfile().then(function(p){ LINE.name = p.displayName || ""; if (LINE.name){ $("who").textContent = "LINE：" + LINE.name + " さん"; $("who").hidden = false; } }).catch(function(){});
   }).then(function(){ $("boot").hidden = true; })
     .catch(function(){ $("boot").textContent = "開けませんでした。LINEのトークからもう一度開いてください。"; });
