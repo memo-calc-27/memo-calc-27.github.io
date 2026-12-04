@@ -350,8 +350,19 @@ function quote(){
   q.ship = s.fee; q.boxes = (s.boxes || [s]).length; q.cool = (s.boxes || [s]).some(function(x){ return x.temp === "クール"; }); q.ok = true;
   if (st.pay === "代引き") q.cod = FARE.kit.collectFee(sub + q.tax + q.ship, "ヤマト") || 0;
   q.total = sub + q.tax + q.ship + q.cod;
+  q.room = fareRoom(pref, its, cool, q.ship);
   return q;
 }
+// あと何gまで同じ送料か（2026-12-04 しんや）：同じ fareKit_ で、重さを足して送料が上がる所を探す（足す物は今の便と同じ温度）
+function fareRoom(pref, its, cool, fee){
+  var t = cool === "あり" ? "クール" : "普通";
+  var up = function(w){ var s = FARE.kit.shipPlan("ヤマト", pref, its.concat([{code: "ZZZ", name: "追加", g: w, qty: 1, temp: t}]), cool); return !s || !s.fee || s.fee > fee; };
+  if (!up(30000)) return null;
+  var lo = 0, hi = 30000;   // lo：上がらない、hi：上がる
+  while (hi - lo > 1){ var m = Math.floor((lo + hi) / 2); if (up(m)) hi = m; else lo = m; }
+  return lo;   // この重さまでなら同じ送料
+}
+var roomText = function(g){ return g >= 1000 ? (Math.floor(g / 100) / 10) + "kg" : (Math.floor(g / 10) * 10) + "g"; };
 // 目安の文（下の帯・確認の画面）
 function quoteText(q, long){
   if (q.need === "fare") return "";
@@ -359,8 +370,10 @@ function quoteText(q, long){
   if (q.need === "店") return "送料：店からご連絡します" + (long && q.note ? "（" + q.note + "）" : "");
   if (!q.ok) return q.unknown.length ? "送料：店からご連絡します" : "";
   var more = q.unknown.length ? "＋" : "";
-  if (!long) return "送料 目安 " + yen(q.ship) + more;
+  var room = q.room != null && !more ? (q.room >= 10 ? "あと" + roomText(q.room) + "までは同じ送料" : "これ以上ふえると送料が上がります") : "";
+  if (!long) return "送料 目安 " + yen(q.ship) + more + (room ? "\n" + room.replace("までは同じ送料", "まで同じ送料") : "");
   return "送料（目安）" + yen(q.ship) + "（" + (q.cool ? "クール便" : "常温") + (q.boxes > 1 ? "・" + q.boxes + "個口" : "") + "）"
+    + (room ? "\n　" + room + "です" : "")
     + (q.cod ? "\n代引き手数料（目安）" + yen(q.cod) : "")
     + "\n合計（目安）" + yen(q.total) + more
     + (q.unknown.length ? "\n※ " + q.unknown.join("・") + "の分は、値段や送料を店からご連絡します" : "");
@@ -371,7 +384,7 @@ function drawSum(){
   var ask = false;
   st.bags.forEach(function(b){ lineItems(b).forEach(function(i){ n += i.qty; y += i.qty * i.price; if (i.ask) ask = true; }); if (b.free) free = b.free; });
   var qt = n ? quoteText(quote(), false) : "";
-  $("sum").innerHTML = n || free ? (n ? n + "点　" : "") + (free ? "＋自由記入" : "") + "<b>" + (y ? "商品 " + yen(y) + (ask ? "＋" : "") + "（税抜）" : "") + "</b>" + (qt ? '<small class="fare">' + esc(qt) + "</small>" : "") : "商品を選んでください";
+  $("sum").innerHTML = n || free ? (n ? n + "点　" : "") + (free ? "＋自由記入" : "") + "<b>" + (y ? "商品 " + yen(y) + (ask ? "＋" : "") + "（税抜）" : "") + "</b>" + (qt ? qt.split("\n").map(function(t){ return '<small class="fare">' + esc(t) + "</small>"; }).join("") : "") : "商品を選んでください";
 }
 $("free").addEventListener("input", function(){ drawSum(); drawBags(); });
 $("pay").addEventListener("click", function(e){
