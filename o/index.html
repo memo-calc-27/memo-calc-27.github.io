@@ -65,6 +65,7 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
 .bar .in{max-width:520px;margin:0 auto;display:flex;gap:10px;align-items:center}
 .bar .sum{flex:1;font-size:.85rem;color:var(--muted)}
 .bar .sum b{display:block;color:var(--ink);font-size:1.05rem}
+.bar .sum small.fare{display:block;color:var(--ink);font-size:.8rem;margin-top:1px}
 .btn{border:0;border-radius:12px;padding:14px 18px;font-size:1.05rem;font-weight:700;font-family:inherit;background:var(--green);color:#fff;min-width:140px}
 .btn:active{background:var(--green-dark)}
 .btn.sub{background:#fff;color:var(--ink);border:1px solid var(--line);font-weight:400;min-width:0}
@@ -91,7 +92,7 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
 <section id="vIn">
   <h1>金城おばあさんの店　ご注文フォーム</h1>
   <p class="who" id="who" hidden></p>
-  <p class="lead">お届け先とご注文の商品を入れて「確認する」を押してください。送料・合計は、店で確認してからご連絡します。</p>
+  <p class="lead">お届け先とご注文の商品を入れて「確認する」を押してください。送料は目安を出します。最後の金額は、店で確認してから LINE でご連絡します。</p>
   <div class="err" id="err" hidden></div>
 
   <div class="card">
@@ -154,7 +155,7 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
   <h1>ご注文の確認</h1>
   <p class="lead">この内容で送ります。直す時は「戻る」を押してください。</p>
   <div class="card"><div class="kv" id="cfKv"></div></div>
-  <p class="note">送料・代引き手数料・合計は、店で確認してから LINE でご連絡します。</p>
+  <p class="note">送料・代引き手数料・合計は目安です。店で確認してから、最後の金額を LINE でご連絡します。</p>
   <div class="err" id="err2" hidden></div>
 </section>
 
@@ -304,18 +305,93 @@ $("items").addEventListener("click", function(e){
   var b = e.target.closest("button[data-k]"); if (!b) return;
   var k = b.getAttribute("data-k"), q = cq(); q[k] = Math.max(0, Math.min(99, (q[k] || 0) + (+b.getAttribute("data-d")))); if (!q[k]) delete q[k]; drawItems();
 });
+// ===== 送料の目安（2026-12-04 しんや）：受付アプリと同じ手順（fareKit_）と同じ表を、受け口から受け取って計算する =====
+var FARE = null;   // {kit, per, ver}
+function fareUse(r){
+  try {
+    var mk = new Function(String(r.code) + "\n;return fareKit_;")();
+    FARE = {kit: mk(r.data, {dry: new Set(r.dry || [])}), per: r.per || {}, ver: r.ver};
+    return true;
+  } catch (e) { FARE = null; return false; }
+}
+function loadFare(){
+  if (!GAS_URL) return;
+  try { var c = JSON.parse(localStorage.getItem("lineFare") || "null"); if (c && c.code) fareUse(c); } catch (e) {}
+  if (FARE) drawSum();
+  fetch(GAS_URL, {method: "POST", body: JSON.stringify(TEST ? {action: "fare", test: true} : {action: "fare"}), headers: {"Content-Type": "text/plain;charset=utf-8"}})
+    .then(function(r){ return r.json(); })
+    .then(function(r){ if (r && r.ok && r.code && fareUse(r)){ try { localStorage.setItem("lineFare", JSON.stringify(r)); } catch (e) {} drawSum(); } })
+    .catch(function(){});
+}
+// 1つあたりの重さ（g）：「大 900g」「1.2kg」は書いてある重さ、本・食・袋などは店の決めた重さ
+function unitG(code, size){
+  var p = FARE && FARE.per[code + "|" + size]; if (p) return p;
+  var m = String(size).match(/([\d.]+)\s*(kg|g)/i); if (!m) return 0;
+  return Math.round(parseFloat(m[1]) * (m[2].toLowerCase() === "kg" ? 1000 : 1));
+}
+// 目安の計算：{sub, tax, ship, cod, total, boxes, cool, unknown:[名前], need:"県" など}
+function quote(){
+  saveFree();
+  var its = [], sub = 0, unknown = [];
+  st.bags.forEach(function(b){
+    lineItems(b).forEach(function(i){
+      var g = unitG(i.code, i.size); sub += i.price * i.qty;
+      if (!g || i.ask) unknown.push(i.name); else its.push({code: i.code, name: i.name, size: "", g: g, qty: i.qty});
+    });
+    if (b.free) unknown.push("自由記入の商品");
+  });
+  var q = {sub: sub, tax: Math.round(sub * 0.08), unknown: unknown, ship: 0, cod: 0, boxes: 0, cool: false, ok: false};
+  if (!FARE) { q.need = "fare"; return q; }
+  var pref = $("pref").value; if (!pref){ q.need = "県"; return q; }
+  if (!its.length){ q.need = unknown.length ? "" : "商品"; return q; }
+  var cool = FARE.kit.coolAutoOf(its) === "あり" ? "あり" : "";
+  var s = FARE.kit.shipPlan("ヤマト", pref, its, cool);
+  if (!s || !s.fee){ q.need = "店"; q.note = s && s.note; return q; }
+  q.ship = s.fee; q.boxes = (s.boxes || [s]).length; q.cool = (s.boxes || [s]).some(function(x){ return x.temp === "クール"; }); q.ok = true;
+  if (st.pay === "代引き") q.cod = FARE.kit.collectFee(sub + q.tax + q.ship, "ヤマト") || 0;
+  q.total = sub + q.tax + q.ship + q.cod;
+  q.room = fareRoom(pref, its, cool, q.ship);
+  return q;
+}
+// あと何gまで同じ送料か（2026-12-04 しんや）：同じ fareKit_ で、重さを足して送料が上がる所を探す（足す物は今の便と同じ温度）
+function fareRoom(pref, its, cool, fee){
+  var t = cool === "あり" ? "クール" : "普通";
+  var up = function(w){ var s = FARE.kit.shipPlan("ヤマト", pref, its.concat([{code: "ZZZ", name: "追加", g: w, qty: 1, temp: t}]), cool); return !s || !s.fee || s.fee > fee; };
+  if (!up(30000)) return null;
+  var lo = 0, hi = 30000;   // lo：上がらない、hi：上がる
+  while (hi - lo > 1){ var m = Math.floor((lo + hi) / 2); if (up(m)) hi = m; else lo = m; }
+  return lo;   // この重さまでなら同じ送料
+}
+var roomText = function(g){ return g >= 1000 ? (Math.floor(g / 100) / 10) + "kg" : (Math.floor(g / 10) * 10) + "g"; };
+// 目安の文（下の帯・確認の画面）
+function quoteText(q, long){
+  if (q.need === "fare") return "";
+  if (q.need === "県") return long ? "送料：都道府県を選ぶと目安が出ます" : "送料は県を選ぶと出ます";
+  if (q.need === "店") return "送料：店からご連絡します" + (long && q.note ? "（" + q.note + "）" : "");
+  if (!q.ok) return q.unknown.length ? "送料：店からご連絡します" : "";
+  var more = q.unknown.length ? "＋" : "";
+  var room = q.room != null && !more ? (q.room >= 10 ? "あと" + roomText(q.room) + "までは同じ送料" : "これ以上ふえると送料が上がります") : "";
+  if (!long) return "送料 目安 " + yen(q.ship) + more + (room ? "\n" + room.replace("までは同じ送料", "まで同じ送料") : "");
+  return "送料（目安）" + yen(q.ship) + "（" + (q.cool ? "クール便" : "常温") + (q.boxes > 1 ? "・" + q.boxes + "個口" : "") + "）"
+    + (room ? "\n　" + room + "です" : "")
+    + (q.cod ? "\n代引き手数料（目安）" + yen(q.cod) : "")
+    + "\n合計（目安）" + yen(q.total) + more
+    + (q.unknown.length ? "\n※ " + q.unknown.join("・") + "の分は、値段や送料を店からご連絡します" : "");
+}
 function drawSum(){
   saveFree();
   var n = 0, y = 0, free = "";
   var ask = false;
   st.bags.forEach(function(b){ lineItems(b).forEach(function(i){ n += i.qty; y += i.qty * i.price; if (i.ask) ask = true; }); if (b.free) free = b.free; });
-  $("sum").innerHTML = n || free ? (n ? n + "点　" : "") + (free ? "＋自由記入" : "") + "<b>" + (y ? "商品 " + yen(y) + (ask ? "＋" : "") + "（税抜）" : "") + "</b>" : "商品を選んでください";
+  var qt = n ? quoteText(quote(), false) : "";
+  $("sum").innerHTML = n || free ? (n ? n + "点　" : "") + (free ? "＋自由記入" : "") + "<b>" + (y ? "商品 " + yen(y) + (ask ? "＋" : "") + "（税抜）" : "") + "</b>" + (qt ? qt.split("\n").map(function(t){ return '<small class="fare">' + esc(t) + "</small>"; }).join("") : "") : "商品を選んでください";
 }
 $("free").addEventListener("input", function(){ drawSum(); drawBags(); });
 $("pay").addEventListener("click", function(e){
   var b = e.target.closest("button[data-v]"); if (!b) return;
   st.pay = b.getAttribute("data-v");
   Array.prototype.forEach.call($("pay").querySelectorAll("button"), function(x){ x.classList.toggle("on", x === b); });
+  drawSum();
 });
 // 郵便番号はハイフンを自動で。7けたそろったら、県と市区町村を自動で入れる（zipcloud）
 var lastZip = "";
@@ -332,6 +408,7 @@ function zipLookup(d){
     var pf = r.address1.replace(/[都府県]$/, ""); if (PREFS.indexOf(pf) >= 0) $("pref").value = pf;
     $("addr").value = mergeAddr($("addr").value);
     if (!$("lastBox").hidden) showLast();
+    drawSum();
   }).catch(function(){});
 }
 // 郵便番号で分かった市区町村＋町域を頭にそろえる（番地・建物はそのまま）
@@ -396,13 +473,15 @@ $("go").addEventListener("click", function(){
     var s0 = sub, rows = d.items.filter(function(i){ return i.bag === k; }).map(row).join("\n");
     return "■ " + b.name + "\n" + rows + (sub > s0 ? "\n（この袋 " + yen(sub - s0) + "）" : "");
   }).join("\n\n") : d.items.map(row).join("\n");
-  if (sub) it += "\n\n商品の小計 " + yen(sub) + "（税抜）";
+  if (sub) it += "\n\n商品の小計 " + yen(sub) + "（税抜）　消費税 " + yen(Math.round(sub * 0.08));
+  var qf = quoteText(quote(), true); if (qf) it += "\n" + qf;
   $("cfKv").innerHTML = kv("お名前", d.name + (d.yomi ? "（" + d.yomi + "）" : "")) + kv("電話番号", d.tel) + kv("お届け先", "〒" + d.zip + "\n" + prefFull(d.pref) + d.addr)
     + kv("お届け日", md(d.date) + "　" + (d.slot || "時間指定なし")) + kv("お支払い", d.pay === "振込" ? "お振込み" : "代引き") + kv("商品", it) + kv("ひとこと", d.note);
   $("err2").hidden = true; show("vCf");
 });
 $("back").addEventListener("click", function(){ show("vIn"); });
 function send(d){
+  if (TEST && !LINE.idToken){ $("err2").textContent = "テスト用の画面なので、送りません（送料の目安の見え方を確かめる用）"; $("err2").hidden = false; return; }
   if (st.sending) return; st.sending = true; $("go").disabled = true; $("go").textContent = "送っています…";
   var fail = function(msg){ st.sending = false; $("go").disabled = false; $("go").textContent = "この内容で送る"; $("err2").textContent = msg; $("err2").hidden = false; };
   var body = Object.assign({}, d, {idToken: LINE.idToken || "", lineName: LINE.name || ""});
@@ -431,6 +510,7 @@ $("again").addEventListener("click", function(){
   st.bagOn = false; st.cur = 0; st.bags = [{name: "", qty: {}, free: ""}]; $("free").value = ""; $("note").value = ""; drawItems(); show("vIn"); if (!$("lastBox").hidden || $("addrForm").hidden) showLast();
 });
 drawItems();
+$("pref").addEventListener("change", drawSum);
 var LINE = {};
 // リピーターさん：前回のお届け先（LINE で確かめた本人の分だけ、受け口が返す）を入れて、入力を省く
 function showLast(){
@@ -450,11 +530,13 @@ function loadLast(){
       $("addr").value = cleanAddr(L.addr); if (z.length === 7) zipLookup(z);   // 市区町村が抜けていても郵便番号でそろえる
       if (L.slot && !$("slot").value && Array.prototype.some.call($("slot").options, function(o){ return o.value === L.slot; })) $("slot").value = L.slot;
       if (L.pay && !st.pay){ var b = $("pay").querySelector('button[data-v="' + L.pay + '"]'); if (b) b.click(); }
-      showLast();
+      showLast(); drawSum();
     }).catch(function(){});
 }
 $("lastEdit").addEventListener("click", function(){ $("lastBox").hidden = true; $("addrForm").hidden = false; $("name").focus(); });
 function boot(){
+  loadFare();
+  if (TEST && !/[?&]liff=1/.test(location.search)){ $("boot").hidden = true; return; }   // テスト用の画面（t.html）はLINEの外のブラウザで開いて見るだけ
   if (!window.liff){ $("boot").textContent = "LINEの部品が読み込めませんでした。電波のよい所で開き直してください。"; return; }
   liff.init({liffId: LIFF_ID}).then(function(){
     if (!liff.isLoggedIn()){ liff.login({redirectUri: location.href}); return; }   // LINEの外のブラウザで開いた時だけ
