@@ -238,11 +238,24 @@ var md = function(s){ var d = new Date(s + "T00:00"); return (d.getMonth() + 1) 
 
 $("pref").innerHTML = '<option value="">選ぶ</option>' + PREFS.map(function(p){ return '<option value="' + p + '">' + prefFull(p) + '</option>'; }).join("");
 
-// お届け希望日：いちばん早いのは明日（14時を過ぎたら明後日）。遠い地域は店から連絡
+// お届け希望日（2026-12-07 しんや）：発送日は注文の日と時刻で決める。お届けは発送日の次の日から
+//  平日：14時までは当日発送、14時を過ぎたら翌日発送。土日祝：14時までは翌日発送、14時を過ぎたら翌々日発送（人が少なく、書類は前の日に済ませたい）
+//  発送日が水曜（定休日）に当たる時は木曜に出す。繁忙期（12/20〜）も同じ。遠い地域は店から連絡
+//  祝日の表は年ごとに足す（2027年の分まで）
+var HOLIDAYS = ["2026-01-01","2026-01-12","2026-02-11","2026-02-23","2026-03-20","2026-04-29","2026-05-03","2026-05-04","2026-05-05","2026-05-06","2026-07-20","2026-08-11","2026-09-21","2026-09-22","2026-09-23","2026-10-12","2026-11-03","2026-11-23",
+  "2027-01-01","2027-01-11","2027-02-11","2027-02-23","2027-03-21","2027-03-22","2027-04-29","2027-05-03","2027-05-04","2027-05-05","2027-07-19","2027-08-11","2027-09-20","2027-09-23","2027-10-11","2027-11-03","2027-11-23"];
+function shipDayFor(now){
+  var j = new Date(now.getTime() + (now.getTimezoneOffset() + 540) * 60000);   // 日本の時刻で決める
+  var day = new Date(j.getFullYear(), j.getMonth(), j.getDate()), late = j.getHours() >= 14;
+  var off = (day.getDay() === 0 || day.getDay() === 6 || HOLIDAYS.indexOf(ymd(day)) >= 0) ? 1 : 0;
+  var s = new Date(day); s.setDate(s.getDate() + off + (late ? 1 : 0));
+  if (s.getDay() === 3) s.setDate(s.getDate() + 1);
+  return s;
+}
 (function(){
-  var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + (new Date().getHours() >= 14 ? 2 : 1));
-  $("date").min = ymd(d); var mx = new Date(d); mx.setDate(mx.getDate() + 60); $("date").max = ymd(mx);
-  $("dateHint").textContent = "いちばん早いお届けは " + md(ymd(d)) + " です（北海道・沖縄などは店からご連絡します）。";
+  var s = shipDayFor(new Date()), d = new Date(s); d.setDate(d.getDate() + 1);
+  $("date").min = ymd(d); $("date").value = ymd(d); var mx = new Date(d); mx.setDate(mx.getDate() + 60); $("date").max = ymd(mx);
+  $("dateHint").textContent = md(ymd(s)) + "に発送して、いちばん早いお届けは " + md(ymd(d)) + " です（北海道・沖縄などは店からご連絡します）。";
 })();
 
 function drawItems(){
