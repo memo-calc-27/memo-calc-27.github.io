@@ -80,11 +80,15 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
 .done .no{font-size:1.3rem;font-weight:700;letter-spacing:.05em;margin:8px 0}
 .who{font-size:.85rem;color:var(--muted);margin:0 0 6px}
 .boot{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);color:var(--muted);z-index:20;padding:24px;text-align:center}
+.ome{border-radius:10px;padding:10px 12px;font-size:.88rem;margin:0 0 12px;background:#e8f0f8;color:#1f4e79}
+.reg h2{color:#1f4e79}.reg .n{background:#1f4e79!important}.reg .done{padding:6px 0;text-align:left}
+.oroshi{position:sticky;top:0;z-index:5;background:#1f4e79;color:#fff;text-align:center;font-weight:700;font-size:.9rem;padding:6px 8px}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <div class="test" id="testBand" hidden>テスト中です（実際の注文にはなりません）</div>
+<div class="oroshi" id="oroshiBand" hidden>飲食店様・卸業者様用のご注文フォームです</div>
 <div class="boot" id="boot">読み込んでいます…</div>
 <div class="wrap">
 
@@ -94,6 +98,32 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
   <p class="who" id="who" hidden></p>
   <p class="lead">お届け先とご注文の商品を入れて「確認する」を押してください。送料は目安を出します。最後の金額は、店で確認してから LINE でご連絡します。</p>
   <div class="err" id="err" hidden></div>
+  <p class="ome" id="oMe" hidden></p>
+  <div class="card reg" id="reg" hidden>
+    <h2><span class="n">★</span>はじめての方のご登録</h2>
+    <div id="regIn">
+      <p class="hint" style="margin:0 0 10px">店で確認してから、お客様ごとの価格でご注文いただけるようになります。登録の前でもご注文はできます（通常の価格です）。</p>
+      <button type="button" class="btn sub" id="regOpen" style="width:100%">登録する</button>
+      <div id="regForm" hidden>
+        <label class="f">店名（屋号）<span class="req">必須</span><input id="rShop" autocomplete="organization" placeholder="例）焼肉 金城"></label>
+        <label class="f">店名のよみがな<input id="rYomi" placeholder="例）やきにく きんじょう"></label>
+        <label class="f">ご担当者のお名前<span class="req">必須</span><input id="rName" autocomplete="name" placeholder="例）金城 花子"></label>
+        <label class="f">電話番号<span class="req">必須</span><input id="rTel" type="tel" inputmode="tel" autocomplete="tel" placeholder="例）06-1234-5678"></label>
+        <div class="row2">
+          <label class="f">郵便番号<span class="req">必須</span><input id="rZip" inputmode="numeric" autocomplete="postal-code" placeholder="例）544-0031" maxlength="8"></label>
+          <label class="f">都道府県<span class="req">必須</span><select id="rPref"></select></label>
+        </div>
+        <label class="f">ご住所（市区町村から）<span class="req">必須</span><input id="rAddr" autocomplete="street-address" placeholder="例）大阪市生野区鶴橋1-1-14"></label>
+        <label class="f">業種<select id="rKind"><option value="">選ぶ</option><option>飲食店</option><option>卸業者</option><option>小売店</option><option>その他</option></select></label>
+        <div style="font-size:.85rem;color:var(--muted)">当店とのお取引<span class="req" style="color:var(--red);font-size:.75rem;margin-left:4px">必須</span></div>
+        <div class="pay" id="rDeal" style="margin:6px 0 12px"><button type="button" data-v="電話・FAXなどで注文したことがある">注文したことがある<small>電話・FAXなど</small></button><button type="button" data-v="はじめて">はじめて<small>&nbsp;</small></button></div>
+        <label class="f">ひとこと（あれば）<input id="rNote" placeholder="例）〇〇さんの紹介"></label>
+        <div class="err" id="regErr" hidden></div>
+        <button type="button" class="btn" id="regGo" style="width:100%">この内容で登録する</button>
+      </div>
+    </div>
+    <p class="done" id="regDone" hidden>ご登録を受け付けました。店で確認してから、お客様ごとの価格でご注文いただけるようになります（確認までは通常の価格で表示されます）。</p>
+  </div>
 
   <div class="card">
     <h2><span class="n">1</span>お届け先</h2>
@@ -188,17 +218,25 @@ var LIFF_ID = "2012955989-Ht9Cvl76";
 var GAS_URL = "https://script.google.com/macros/s/AKfycbzgKgZXXheMVShFCWz5ggczNmI9dxaGN_6pbNe_jmO_etqxcAW4yTkLQMB7Vj2pxyX8/exec";
 var TEST = false;   // 2026-12-03 本番（しんや「本番に入れたい」）。true にすると赤い帯と「（テスト）」が出る
 if (TEST) document.getElementById("testBand").hidden = false;
+var FORM = (function(){   /* 卸のフォーム（2026-12-07 しんや）：卸のアカウントのリッチメニューから ?f=oroshi で開く。品書き・送料の目安の運送会社・受け口へ送る印が変わる */
+  try {
+    var q = location.search.replace(/^\?/, "&"), m = q.match(/&liff\.state=([^&]*)/), s = m ? decodeURIComponent(m[1]).replace(/^\?/, "&") : "";
+    return (/&f=oroshi(&|$)/.test(q) || /&f=oroshi(&|$)/.test(s)) ? "oroshi" : "";
+  } catch (e) { return ""; }
+})();
+if (FORM){ document.getElementById("oroshiBand").hidden = false; document.title = "金城おばあさんの店 ご注文フォーム（飲食店様・卸業者様用）"; }
 var PREFS = ["北海道","青森","岩手","宮城","秋田","山形","福島","茨城","栃木","群馬","埼玉","千葉","東京","神奈川","新潟","富山","石川","福井","山梨","長野","岐阜","静岡","愛知","三重","滋賀","京都","大阪","兵庫","奈良","和歌山","鳥取","島根","岡山","広島","山口","徳島","香川","愛媛","高知","福岡","佐賀","長崎","熊本","大分","宮崎","鹿児島","沖縄"];
 var prefFull = function(p){ return p === "北海道" ? p : p === "東京" ? "東京都" : (p === "大阪" || p === "京都") ? p + "府" : p + "県"; };
 // 商品（2026-12-06 段⑥）：画面には書かない。受け口が渡す「品書き」（商品マスタの「出す所」に LINE がある行）から作る
 //  品書きの1行＝商品マスタの1行（行コード）。ボタンは品書きに書いてある物（規格と重さ・値段）。送るのは 行コード と 重さ と 数
-var PRODUCTS = [], CATS = [], MENU_VER = "";
+var PRODUCTS = [], CATS = [], MENU_VER = "", MFG = [];   /* MFG：製造に関わる行コード（卸の品書きだけに付いて来る） */
+var MENU_KEY = FORM ? "lineMenuOroshi" : "lineMenu";
 var gtxt = function(g){ return g >= 1000 ? (g / 1000) + "kg" : g + "g"; };
 // LINEの画面での見せ方（この画面だけが使う。I16）：お客様に見せる商品名・規格名。無い物は商品マスタの名前のまま
 var LINE_NAMES = {S001: "スルメキムチ", S015: "山芋キムチ", S008: "チギリ明太", P006: "蒸し豚 真空パック"};
 var LINE_SPEC = {"P002-01": "指定なし", "P006-01": "1パック"};
 function buildMenu(rows){
-  rows = rows || []; PRODUCTS = []; CATS = [];
+  rows = rows || []; PRODUCTS = []; CATS = []; MFG = rows.filter(function(r){ return r.mfg; }).map(function(r){ return r.row; });
   var nFree = {}; rows.forEach(function(r){ if (r.free) nFree[r.item] = (nFree[r.item] || 0) + 1; });
   var by = {};
   rows.forEach(function(r){
@@ -333,9 +371,18 @@ var FARE = null;   // {kit, per, ver}
 function fareUse(r){
   try {
     var mk = new Function(String(r.code) + "\n;return fareKit_;")();
-    FARE = {kit: mk(r.data, {dry: new Set(r.dry || [])}), per: r.per || {}, ver: r.ver};
+    FARE = {kit: mk(r.data, {dry: new Set(r.dry || []), mfgRows: new Set(MFG)}), per: r.per || {}, ver: r.ver, r: r};
     return true;
   } catch (e) { FARE = null; return false; }
+}
+function fareRe(){ if (FORM && FARE && FARE.r) fareUse(FARE.r); }   /* 品書きが来たら、製造に関わる行を入れて作り直す（卸だけ） */
+/* ===== 卸のお客様（2026-12-07 しんや）：店が受付アプリで台帳のお客様に結んだ人は、その人の価格。まだの人は「はじめての方のご登録」 ===== */
+var ME = null;
+function drawMe(me){
+  ME = me || {}; if (!FORM) return;
+  var t = ME.state === "結んだ" ? (ME.name ? ME.name + " 様の価格で表示しています" : "お客様ごとの価格で表示しています") : ME.state === "確認中" ? "ご登録を確認しています。確認が済むまでは通常の価格で表示しています" : "";
+  $("oMe").textContent = t; $("oMe").hidden = !t;
+  $("reg").hidden = !(ME.login && !ME.state) && $("regDone").hidden;
 }
 function loadFare(){
   if (!GAS_URL) return;
@@ -348,19 +395,20 @@ function loadFare(){
 }
 // ===== 品書き（2026-12-06 段⑥）：受け口から受け取る。端末に覚えておき、開くたびに新しい物を取りにいく（送料の表と同じ） =====
 function loadMenu(){
-  try { var c = JSON.parse(localStorage.getItem("lineMenu") || "null"); if (c && c.rows && c.rows.length){ buildMenu(c.rows); MENU_VER = c.ver || ""; drawItems(); } } catch (e) {}
+  try { var c = JSON.parse(localStorage.getItem(MENU_KEY) || "null"); if (c && c.rows && c.rows.length){ buildMenu(c.rows); MENU_VER = c.ver || ""; fareRe(); drawItems(); } } catch (e) {}
   if (!GAS_URL) return;
-  fetch(GAS_URL, {method: "POST", body: JSON.stringify(TEST ? {action: "menu", test: true} : {action: "menu"}), headers: {"Content-Type": "text/plain;charset=utf-8"}})
+  fetch(GAS_URL, {method: "POST", body: JSON.stringify(Object.assign(TEST ? {action: "menu", test: true} : {action: "menu"}, FORM ? {f: FORM} : {}, FORM && LINE.idToken ? {idToken: LINE.idToken} : {})), headers: {"Content-Type": "text/plain;charset=utf-8"}})
     .then(function(r){ return r.json(); })
     .then(function(r){
+      if (r && r.ok && r.me) drawMe(r.me);
       if (!(r && r.ok && r.rows && r.rows.length)){ if (!PRODUCTS.length) $("items").innerHTML = '<p class="err">商品の一覧を読み込めませんでした。開き直してください。</p>'; return; }
       if (r.ver && r.ver === MENU_VER) return;
       buildMenu(r.rows); MENU_VER = r.ver || "";
       // 前の品書きで選んでいた物のうち、今の品書きに無い物は外す
       var keys = {}; PRODUCTS.forEach(function(p){ p.packs.forEach(function(k){ keys[k.key] = 1; }); });
       st.bags.forEach(function(b){ Object.keys(b.qty).forEach(function(k){ if (!keys[k]) delete b.qty[k]; }); });
-      try { localStorage.setItem("lineMenu", JSON.stringify({ver: r.ver, rows: r.rows})); } catch (e) {}
-      drawItems();
+      try { localStorage.setItem(MENU_KEY, JSON.stringify({ver: r.ver, rows: r.rows})); } catch (e) {}
+      fareRe(); drawItems();
     })
     .catch(function(){ if (!PRODUCTS.length) $("items").innerHTML = '<p class="err">電波の状態などで商品の一覧を読み込めませんでした。開き直してください。</p>'; });
 }
@@ -372,7 +420,7 @@ function quote(){
   st.bags.forEach(function(b, k){
     lineItems(b).forEach(function(i){
       var g = Number(i.g) || 0; sub += i.price * i.qty;
-      if (!g) unknown.push(i.name); else its.push(Object.assign({code: i.code, name: i.name, size: "", g: g, qty: i.qty}, split ? {bag: k} : {}));   // 袋は割らずに箱へ（2026-12-04）
+      if (!g) unknown.push(i.name); else its.push(Object.assign({row: i.row, code: i.code, name: i.name, size: "", g: g, qty: i.qty}, split ? {bag: k} : {}));   // 袋は割らずに箱へ（2026-12-04）
     });
     if (b.free) unknown.push("自由記入の商品");
   });
@@ -381,18 +429,20 @@ function quote(){
   var pref = $("pref").value; if (!pref){ q.need = "県"; return q; }
   if (!its.length){ q.need = unknown.length ? "" : "商品"; return q; }
   var cool = FARE.kit.coolAutoOf(its) === "あり" ? "あり" : "";
-  var s = FARE.kit.shipPlan("ヤマト", pref, its, cool);
+  var car = FORM && FARE.kit.carrierAuto ? FARE.kit.carrierAuto({form: "卸", items: its, slot: $("slot").value}).carrier : "ヤマト";   /* 2026-12-07 */
+  q.car = car;
+  var s = FARE.kit.shipPlan(car, pref, its, cool);
   if (!s || !s.fee){ q.need = "店"; q.note = s && s.note; return q; }
   q.ship = s.fee; q.boxes = (s.boxes || [s]).length; q.cool = (s.boxes || [s]).some(function(x){ return x.temp === "クール"; }); q.ok = true;
-  if (st.pay === "代引き") q.cod = FARE.kit.collectFee(sub + q.tax + q.ship, "ヤマト") || 0;
+  if (st.pay === "代引き") q.cod = FARE.kit.collectFee(sub + q.tax + q.ship, car) || 0;
   q.total = sub + q.tax + q.ship + q.cod;
-  q.room = fareRoom(pref, its, cool, q.ship);
+  q.room = fareRoom(pref, its, cool, q.ship, car);
   return q;
 }
 // あと何gまで同じ送料か（2026-12-04 しんや）：同じ fareKit_ で、重さを足して送料が上がる所を探す（足す物は今の便と同じ温度）
-function fareRoom(pref, its, cool, fee){
+function fareRoom(pref, its, cool, fee, car){
   var t = cool === "あり" ? "クール" : "普通";
-  var up = function(w){ var s = FARE.kit.shipPlan("ヤマト", pref, its.concat([{code: "ZZZ", name: "追加", g: w, qty: 1, temp: t}]), cool); return !s || !s.fee || s.fee > fee; };
+  var up = function(w){ var s = FARE.kit.shipPlan(car || "ヤマト", pref, its.concat([{code: "ZZZ", name: "追加", g: w, qty: 1, temp: t}]), cool); return !s || !s.fee || s.fee > fee; };
   if (!up(30000)) return null;
   var lo = 0, hi = 30000;   // lo：上がらない、hi：上がる
   while (hi - lo > 1){ var m = Math.floor((lo + hi) / 2); if (up(m)) hi = m; else lo = m; }
@@ -408,8 +458,8 @@ function quoteText(q, long){
   var more = q.unknown.length ? "＋" : "";
   var room = q.room != null && !more ? (q.room >= 10 ? "あと" + roomText(q.room) + "までは同じ送料" : "これ以上ふえると送料が上がります") : "";
   if (!long) return "送料 目安 " + yen(q.ship) + more + (room ? "\n" + room.replace("までは同じ送料", "まで同じ送料") : "");
-  return "送料（目安）" + yen(q.ship) + "（" + (q.cool ? "クール便" : "常温") + (q.boxes > 1 ? "・" + q.boxes + "個口" : "") + "）"
-    + (room ? "\n　" + room + "です" : "")
+  return "送料（目安）" + yen(q.ship) + "（" + (FORM && q.car ? q.car + "・" : "") + (q.cool ? "クール便" : "常温") + (q.boxes > 1 ? "・" + q.boxes + "個口" : "") + "）"
+    + (room ? "\n　" + room + (/ます$/.test(room) ? "" : "です") : "")   /* 「上がりますです」にならないように（2026-12-07） */
     + (q.cod ? "\n代引き手数料（目安）" + yen(q.cod) : "")
     + "\n合計（目安）" + yen(q.total) + more
     + (q.unknown.length ? "\n※ " + q.unknown.join("・") + "の分は、値段や送料を店からご連絡します" : "");
@@ -423,6 +473,7 @@ function drawSum(){
   $("sum").innerHTML = n || free ? (n ? n + "点　" : "") + (free ? "＋自由記入" : "") + "<b>" + (y ? "商品 " + yen(y) + (ask ? "＋" : "") + "（税抜）" : "") + "</b>" + (qt ? qt.split("\n").map(function(t){ return '<small class="fare">' + esc(t) + "</small>"; }).join("") : "") : "商品を選んでください";
 }
 $("free").addEventListener("input", function(){ drawSum(); drawBags(); });
+$("slot").addEventListener("change", function(){ if (FORM) drawSum(); });
 $("pay").addEventListener("click", function(e){
   var b = e.target.closest("button[data-v]"); if (!b) return;
   st.pay = b.getAttribute("data-v");
@@ -477,7 +528,7 @@ function collect(){
   });
   var bags = split ? st.bags.map(function(b, k){ return {name: bagLabel(k)}; }) : [];
   return {name: $("name").value.trim(), yomi: $("yomi").value.trim(), tel: $("tel").value.trim(), zip: $("zip").value.trim(), pref: $("pref").value, addr: cleanAddr($("addr").value),
-    date: $("date").value, slot: $("slot").value, pay: st.pay, note: $("note").value.trim(), items: items, bags: bags, hp: $("hp").value, dev: dev};
+    date: $("date").value, slot: $("slot").value, pay: st.pay, note: $("note").value.trim(), items: items, bags: bags, hp: $("hp").value, dev: dev, form: FORM};
 }
 function check(d){
   var ng = [], mark = function(id, bad, label){ $(id).classList.toggle("ng", bad); if (bad) ng.push(label); };
@@ -530,7 +581,7 @@ function send(d){
       $("doneNo").textContent = "受付番号 " + r.no; show("vDone");
       if (window.liff && liff.isInClient && liff.isInClient()){
         $("close").hidden = false;
-        var lines = ["【ご注文" + (TEST ? "（テスト）" : "") + "】" + r.no, d.name + " 様", md(d.date) + " " + (d.slot || "時間指定なし"), (d.pay === "振込" ? "お振込み" : "代引き")]
+        var lines = ["【ご注文" + (FORM ? "（卸）" : "") + (TEST ? "（テスト）" : "") + "】" + r.no, d.name + " 様", md(d.date) + " " + (d.slot || "時間指定なし"), (d.pay === "振込" ? "お振込み" : "代引き")]
           .concat((function(){
             var m = function(i){ return i.free ? "・" + i.free : "・" + i.name + "（" + i.size + "）×" + i.qty; };
             if (!d.bags.length) return d.items.map(m);
@@ -569,6 +620,35 @@ function loadLast(){
       showLast(); drawSum();
     }).catch(function(){});
 }
+(function(){
+  if (!$("rPref")) return;
+  $("rPref").innerHTML = '<option value="">選ぶ</option>' + PREFS.map(function(p){ return '<option value="' + p + '">' + prefFull(p) + "</option>"; }).join("");
+  var deal = "";
+  $("regForm").addEventListener("input", function(e){ if (e.target && e.target.classList) e.target.classList.remove("ng"); });
+  $("regOpen").addEventListener("click", function(){ $("regOpen").hidden = true; $("regForm").hidden = false; $("rShop").focus(); });
+  $("rDeal").addEventListener("click", function(e){ var b = e.target.closest("button[data-v]"); if (!b) return; deal = b.getAttribute("data-v"); Array.prototype.forEach.call($("rDeal").querySelectorAll("button"), function(x){ x.classList.toggle("on", x === b); }); });
+  $("rZip").addEventListener("input", function(){ var d = this.value.replace(/[^0-9０-９]/g, "").replace(/[０-９]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 65248); }).slice(0, 7); this.value = d.length > 3 ? d.slice(0, 3) + "-" + d.slice(3) : d; });
+  $("regGo").addEventListener("click", function(){
+    var v = function(id){ return $(id).value.trim(); };
+    var d = {action: "reg", idToken: LINE.idToken || "", shop: v("rShop"), shopYomi: v("rYomi"), name: v("rName"), tel: v("rTel"), zip: v("rZip"), pref: $("rPref").value, addr: cleanAddr(v("rAddr")), kind: $("rKind").value, deal: deal, note: v("rNote"), hp: $("hp").value};
+    var ng = [], mark = function(id, bad, label){ $(id).classList.toggle("ng", bad); if (bad) ng.push(label); };
+    mark("rShop", !d.shop, "店名"); mark("rName", !d.name, "ご担当者のお名前"); mark("rTel", d.tel.replace(/[^0-9]/g, "").length < 10, "電話番号");
+    mark("rZip", d.zip.replace(/[^0-9]/g, "").length !== 7, "郵便番号"); mark("rPref", !d.pref, "都道府県"); mark("rAddr", !d.addr, "ご住所"); if (!d.deal) ng.push("当店とのお取引");
+    if (ng.length){ $("regErr").textContent = ng.join("・") + "を入れてください"; $("regErr").hidden = false; return; }
+    if (!d.idToken){ $("regErr").textContent = "LINEの確認ができませんでした。LINEのトークから開き直してください"; $("regErr").hidden = false; return; }
+    $("regErr").hidden = true; $("regGo").disabled = true; $("regGo").textContent = "送っています…";
+    var fail = function(m){ $("regGo").disabled = false; $("regGo").textContent = "この内容で登録する"; $("regErr").textContent = m; $("regErr").hidden = false; };
+    fetch(GAS_URL, {method: "POST", body: JSON.stringify(d), headers: {"Content-Type": "text/plain;charset=utf-8"}})
+      .then(function(r){ return r.json(); })
+      .then(function(r){
+        if (!(r && r.ok)) return fail((r && r.msg) || "送れませんでした。もう一度押してください");
+        $("regIn").hidden = true; $("regDone").hidden = false; drawMe({login: true, state: "確認中"});
+        /* お届け先がまだ空なら、登録の内容を入れる */
+        if (!$("name").value && !$("addr").value){ $("name").value = d.shop; $("yomi").value = d.shopYomi; $("tel").value = d.tel; $("zip").value = d.zip; lastZip = d.zip.replace(/[^0-9]/g, ""); if (PREFS.indexOf(d.pref) >= 0) $("pref").value = d.pref; $("addr").value = d.addr; drawSum(); }
+      })
+      .catch(function(){ fail("電波の状態などで送れませんでした。もう一度押してください"); });
+  });
+})();
 $("lastEdit").addEventListener("click", function(){ $("lastBox").hidden = true; $("addrForm").hidden = false; $("name").focus(); });
 function boot(){
   loadMenu(); loadFare();
@@ -576,7 +656,7 @@ function boot(){
   if (!window.liff){ $("boot").textContent = "LINEの部品が読み込めませんでした。電波のよい所で開き直してください。"; return; }
   liff.init({liffId: LIFF_ID}).then(function(){
     if (!liff.isLoggedIn()){ liff.login({redirectUri: location.href}); return; }   // LINEの外のブラウザで開いた時だけ
-    LINE.idToken = liff.getIDToken() || ""; loadLast();
+    LINE.idToken = liff.getIDToken() || ""; loadLast(); if (FORM && LINE.idToken) loadMenu();
     return liff.getProfile().then(function(p){ LINE.name = p.displayName || ""; if (LINE.name){ $("who").textContent = "LINE：" + LINE.name + " さん"; $("who").hidden = false; } }).catch(function(){});
   }).then(function(){ $("boot").hidden = true; })
     .catch(function(){ $("boot").textContent = "開けませんでした。LINEのトークからもう一度開いてください。"; });
