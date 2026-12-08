@@ -237,11 +237,12 @@ var LINE_NAMES = {S001: "スルメキムチ", S015: "山芋キムチ", S008: "�
 var LINE_SPEC = {"P002-01": "指定なし", "P006-01": "1パック"};
 function buildMenu(rows){
   rows = rows || []; PRODUCTS = []; CATS = []; MFG = rows.filter(function(r){ return r.mfg; }).map(function(r){ return r.row; });
-  var nFree = {}; rows.forEach(function(r){ if (r.free) nFree[r.item] = (nFree[r.item] || 0) + 1; });
+  var isW = function(s){ return /^[0-9.]+\s*(g|kg)$/i.test(String(s || "").trim()); };   /* 量り売りでも、規格がみな重さ（1kg・10kg・18kg：卸のチャンジャ）なら部位ではない。豚肉（1kg・ロース…）は今までどおり部位。並べてボタンを出す（2026-12-08 しんや：卸のフォームにチャンジャの大容量が出ない） */
+  var nFree = {}, nNamed = {}; rows.forEach(function(r){ if (r.free){ nFree[r.item] = (nFree[r.item] || 0) + 1; if (!isW(r.spec)) nNamed[r.item] = 1; } });
   var by = {};
   rows.forEach(function(r){
     var p = by[r.item]; if (!p){ p = by[r.item] = {cat: r.cat, code: r.item, name: LINE_NAMES[r.item] || r.name, packs: [], parts: []}; PRODUCTS.push(p); if (CATS.indexOf(r.cat) < 0) CATS.push(r.cat); }
-    var sp = LINE_SPEC[r.row] || r.spec, part = r.free && nFree[r.item] > 1;   // 量り売りの行が2つ以上（豚肉の部位）：部位を選ぶ欄にして、ボタンは選んだ部位の分だけ出す
+    var sp = LINE_SPEC[r.row] || r.spec, part = r.free && nNamed[r.item] && nFree[r.item] > 1;   // 量り売りの行が2つ以上（豚肉の部位）：部位を選ぶ欄にして、ボタンは選んだ部位の分だけ出す
     if (part) p.parts.push({row: r.row, label: sp});
     (r.buttons || []).forEach(function(b, n){
       p.packs.push({key: r.row + "_" + n, row: r.row, g: b.g, s: r.free ? b.label : sp, w: r.free ? "" : (b.g ? gtxt(b.g) : ""), y: b.yen, part: part ? sp : ""});
