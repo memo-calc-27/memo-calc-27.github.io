@@ -96,13 +96,13 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
 <section id="vIn">
   <h1>金城おばあさんの店　ご注文フォーム</h1>
   <p class="who" id="who" hidden></p>
-  <p class="lead">お届け先とご注文の商品を入れて「確認する」を押してください。送料は目安を出します。最後の金額は、店で確認してから LINE でご連絡します。</p>
+  <p class="lead" id="vLead">お届け先とご注文の商品を入れて「確認する」を押してください。送料は目安を出します。最後の金額は、店で確認してから LINE でご連絡します。</p>
   <div class="err" id="err" hidden></div>
   <p class="ome" id="oMe" hidden></p>
   <div class="card reg" id="reg" hidden>
     <h2><span class="n">★</span>はじめての方のご登録</h2>
     <div id="regIn">
-      <p class="hint" style="margin:0 0 10px">店で確認してから、お客様ごとの価格でご注文いただけるようになります。登録の前でもご注文はできます（通常の価格です）。</p>
+      <p class="hint" style="margin:0 0 10px">店名・ご担当者・電話番号・ご住所を入れて送ってください。店で確認が済むと、お客様ごとの価格でご注文いただけます。</p>
       <button type="button" class="btn sub" id="regOpen" style="width:100%">登録する</button>
       <div id="regForm" hidden>
         <label class="f">店名（屋号）<span class="req">必須</span><input id="rShop" autocomplete="organization" placeholder="例）焼肉 金城"></label>
@@ -122,7 +122,7 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
         <button type="button" class="btn" id="regGo" style="width:100%">この内容で登録する</button>
       </div>
     </div>
-    <p class="done" id="regDone" hidden>ご登録を受け付けました。店で確認してから、お客様ごとの価格でご注文いただけるようになります（確認までは通常の価格で表示されます）。</p>
+    <p class="done" id="regDone" hidden>ご登録を受け付けました。店で確認が済むと、お客様ごとの価格でご注文いただけるようになります。</p>
   </div>
 
   <div class="card">
@@ -379,9 +379,17 @@ function fareUse(r){
 function fareRe(){ if (FORM && FARE && FARE.r) fareUse(FARE.r); }   /* 品書きが来たら、製造に関わる行を入れて作り直す（卸だけ） */
 /* ===== 卸のお客様（2026-12-07 しんや）：店が受付アプリで台帳のお客様に結んだ人は、その人の価格。まだの人は「はじめての方のご登録」 ===== */
 var ME = null;
+/* 卸のフォームは、店が結んだ人にだけ品書き・値段・注文の欄を出す（2026-12-08 しんや「未登録の人は通常卸も見えないようにしたい」）。受け口も結んだ人にしか品書きを渡さない */
+function oLock(on){
+  if (!FORM) return;
+  document.querySelectorAll("#vIn > .card:not(#reg)").forEach(function(e){ e.hidden = on; });
+  $("vLead").hidden = on; $("bar").hidden = on;
+  if (on){ try { localStorage.removeItem(MENU_KEY); } catch (e) {} }
+}
 function drawMe(me){
   ME = me || {}; if (!FORM) return;
-  var t = ME.state === "結んだ" ? (ME.name ? ME.name + " 様の価格で表示しています" : "お客様ごとの価格で表示しています") : ME.state === "確認中" ? "ご登録を確認しています。確認が済むまでは通常の価格で表示しています" : "";
+  var t = ME.state === "結んだ" ? (ME.name ? ME.name + " 様の価格で表示しています" : "お客様ごとの価格で表示しています") : ME.state === "確認中" ? "ご登録を確認しています。確認が済むと、価格の表示とご注文ができるようになります" : ME.login ? "卸の価格の表示とご注文は、ご登録のあと、店で確認してからになります。下の「登録する」からお願いします" : "";
+  oLock(ME.state !== "結んだ");
   $("oMe").textContent = t; $("oMe").hidden = !t;
   $("reg").hidden = !(ME.login && !ME.state) && $("regDone").hidden;
 }
@@ -396,12 +404,13 @@ function loadFare(){
 }
 // ===== 品書き（2026-12-06 段⑥）：受け口から受け取る。端末に覚えておき、開くたびに新しい物を取りにいく（送料の表と同じ） =====
 function loadMenu(){
-  try { var c = JSON.parse(localStorage.getItem(MENU_KEY) || "null"); if (c && c.rows && c.rows.length){ buildMenu(c.rows); MENU_VER = c.ver || ""; fareRe(); drawItems(); } } catch (e) {}
+  if (!FORM) try { var c = JSON.parse(localStorage.getItem(MENU_KEY) || "null"); if (c && c.rows && c.rows.length){ buildMenu(c.rows); MENU_VER = c.ver || ""; fareRe(); drawItems(); } } catch (e) {}
   if (!GAS_URL) return;
   fetch(GAS_URL, {method: "POST", body: JSON.stringify(Object.assign(TEST ? {action: "menu", test: true} : {action: "menu"}, FORM ? {f: FORM} : {}, FORM && LINE.idToken ? {idToken: LINE.idToken} : {})), headers: {"Content-Type": "text/plain;charset=utf-8"}})
     .then(function(r){ return r.json(); })
     .then(function(r){
       if (r && r.ok && r.me) drawMe(r.me);
+      if (FORM && !(r && r.ok && r.me && r.me.state === "結んだ")) return;   /* 卸：結んでいない人には品書きを出さない */
       if (!(r && r.ok && r.rows && r.rows.length)){ if (!PRODUCTS.length) $("items").innerHTML = '<p class="err">商品の一覧を読み込めませんでした。開き直してください。</p>'; return; }
       if (r.ver && r.ver === MENU_VER) return;
       buildMenu(r.rows); MENU_VER = r.ver || "";
@@ -652,7 +661,7 @@ function loadLast(){
 })();
 $("lastEdit").addEventListener("click", function(){ $("lastBox").hidden = true; $("addrForm").hidden = false; $("name").focus(); });
 function boot(){
-  loadMenu(); loadFare();
+  oLock(true); if (!FORM) loadMenu(); loadFare();   /* 卸は LINE の本人が分かってから品書きを取りにいく（2026-12-08） */
   if (TEST && !/[?&]liff=1/.test(location.search)){ $("boot").hidden = true; return; }   // テスト用の画面（t.html）はLINEの外のブラウザで開いて見るだけ
   if (!window.liff){ $("boot").textContent = "LINEの部品が読み込めませんでした。電波のよい所で開き直してください。"; return; }
   liff.init({liffId: LIFF_ID}).then(function(){
