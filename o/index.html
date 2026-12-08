@@ -633,11 +633,24 @@ function loadLast(){
 (function(){
   if (!$("rPref")) return;
   $("rPref").innerHTML = '<option value="">選ぶ</option>' + PREFS.map(function(p){ return '<option value="' + p + '">' + prefFull(p) + "</option>"; }).join("");
+  /* 登録の郵便番号も、7けたそろったら都道府県と市区町村・町域を自動で入れる（2026-12-08 しんや）。お届け先の欄と同じ zipcloud */
+  var rLastZip = "";
+  $("rZip").addEventListener("input", function(){
+    var d = this.value.replace(/[^0-9０-９]/g, "").replace(/[０-９]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 65248); }).slice(0, 7);
+    this.value = d.length > 3 ? d.slice(0, 3) + "-" + d.slice(3) : d;
+    if (d.length !== 7 || d === rLastZip) return; rLastZip = d;
+    fetch("https://zipcloud.ibsnet.co.jp/api/search?zipcode=" + d).then(function(r){ return r.json(); }).then(function(j){
+      var r = j && j.results && j.results[0]; if (!r) return;
+      var pf = r.address1.replace(/[都府県]$/, ""); if (PREFS.indexOf(pf) >= 0) $("rPref").value = pf;
+      var town = r.address2 + r.address3, cur = cleanAddr($("rAddr").value);
+      $("rAddr").value = (!cur || town.indexOf(cur) === 0) ? town : cur.indexOf(town) === 0 ? cur : town + cur;
+      $("rAddr").focus();
+    }).catch(function(){});
+  });
   var deal = "";
   $("regForm").addEventListener("input", function(e){ if (e.target && e.target.classList) e.target.classList.remove("ng"); });
   $("regOpen").addEventListener("click", function(){ $("regOpen").hidden = true; $("regForm").hidden = false; $("rShop").focus(); });
   $("rDeal").addEventListener("click", function(e){ var b = e.target.closest("button[data-v]"); if (!b) return; deal = b.getAttribute("data-v"); Array.prototype.forEach.call($("rDeal").querySelectorAll("button"), function(x){ x.classList.toggle("on", x === b); }); });
-  $("rZip").addEventListener("input", function(){ var d = this.value.replace(/[^0-9０-９]/g, "").replace(/[０-９]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 65248); }).slice(0, 7); this.value = d.length > 3 ? d.slice(0, 3) + "-" + d.slice(3) : d; });
   $("regGo").addEventListener("click", function(){
     var v = function(id){ return $(id).value.trim(); };
     var d = {action: "reg", idToken: LINE.idToken || "", shop: v("rShop"), shopYomi: v("rYomi"), name: v("rName"), tel: v("rTel"), zip: v("rZip"), pref: $("rPref").value, addr: cleanAddr(v("rAddr")), kind: $("rKind").value, deal: deal, note: v("rNote"), hp: $("hp").value};
