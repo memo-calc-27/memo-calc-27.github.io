@@ -38,6 +38,7 @@ details.cat summary .cnt{background:var(--green);color:#fff;border-radius:999px;
 .pk{display:flex;align-items:center;gap:10px;padding:4px 0}
 .pk .sz{flex:1;min-width:0;font-size:.9rem}
 .pk .sz span{color:var(--muted);font-size:.85rem;margin-left:6px;white-space:nowrap;display:inline-block}
+.pk .sz span.kg{display:block;margin-left:0;font-size:.78rem}
 .pk.on .sz{font-weight:700}
 label.part{margin:2px 0 6px}
 label.part select{padding:8px 32px 8px 10px;font-size:15px}
@@ -245,7 +246,7 @@ function buildMenu(rows){
     var sp = LINE_SPEC[r.row] || r.spec, part = r.free && nNamed[r.item] && nFree[r.item] > 1;   // 量り売りの行が2つ以上（豚肉の部位）：部位を選ぶ欄にして、ボタンは選んだ部位の分だけ出す
     if (part) p.parts.push({row: r.row, label: sp});
     (r.buttons || []).forEach(function(b, n){
-      p.packs.push({key: r.row + "_" + n, row: r.row, g: b.g, s: r.free ? b.label : sp, w: r.free ? "" : (b.g ? gtxt(b.g) : ""), y: b.yen, part: part ? sp : ""});
+      p.packs.push({key: r.row + "_" + n, row: r.row, g: b.g, s: r.free ? b.label : sp, w: r.free ? "" : (b.g ? gtxt(b.g) : ""), y: b.yen, part: part ? sp : "", kg: FORM && r.free && b.g ? Math.round(b.yen * 1000 / b.g) : 0, tin: !!r.taxIn});   /* kg：卸の量り売りは 1kg あたりの値段も出す（2026-12-10 しんや「1kg/3000円(税別)って感じで」） */
     });
   });
 }
@@ -314,7 +315,7 @@ function drawItems(){
       }
       var rows = show.map(function(k){
         var q = cq()[k.key] || 0;
-        return '<div class="pk' + (q ? " on" : "") + '"><div class="sz">' + esc(k.s) + (k.w ? '<span>' + esc(k.w) + '</span>' : "") + '<span>' + yen(k.y) + '</span></div>'
+        return '<div class="pk' + (q ? " on" : "") + '"><div class="sz">' + esc(k.s) + (k.w ? '<span>' + esc(k.w) + '</span>' : "") + '<span>' + yen(k.y) + '</span>' + (k.kg ? '<span class="kg">1kg/' + yen(k.kg) + (k.tin ? '(税込)' : '(税別)') + '</span>' : '') + '</div>'
           + '<div class="step"><button type="button" data-k="' + esc(k.key) + '" data-d="-1" aria-label="' + esc(p.name + " " + k.s) + 'をへらす">−</button><b>' + q + '</b><button type="button" data-k="' + esc(k.key) + '" data-d="1" aria-label="' + esc(p.name + " " + k.s) + 'をふやす">＋</button></div></div>';
       }).join("");
       return '<div class="prod"><b>' + esc(p.name) + '</b>' + sel + rows + '</div>';
