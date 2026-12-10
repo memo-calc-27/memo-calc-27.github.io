@@ -112,14 +112,19 @@ footer .copy{margin-top:10px;font-size:10px;line-height:1;letter-spacing:.3em;op
 .slider .hit{position:absolute;top:0;bottom:0;left:-20px;width:40px;pointer-events:auto;touch-action:none;cursor:ew-resize}
 .slider .hit:focus-visible{outline:none}
 .slider .hit:focus-visible+.ln,.slider.drag .ln{left:-7px;width:14px}
-.slider .nm{position:absolute;top:calc(env(safe-area-inset-top) + 30px);font:700 10px/1 system-ui,sans-serif;letter-spacing:.12em;padding:5px 8px;border-radius:99px;white-space:nowrap;background:rgba(0,0,0,.6);color:#fff;transition:opacity .2s}
-.slider .nm.l{right:14px}.slider .nm.r{left:14px}
-.slider .tip{position:absolute;top:calc(env(safe-area-inset-top) + 64px);left:0;transform:translateX(-50%);font:700 11px/1 system-ui,sans-serif;white-space:nowrap;padding:6px 10px;border-radius:99px;background:#fff;color:#222;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.slider .grip{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 34px);left:0;width:50px;height:50px;margin:0 0 -25px -25px;border-radius:50%;pointer-events:auto;touch-action:none;cursor:ew-resize;
+  background:#fff;color:#222;display:grid;place-items:center;box-shadow:0 4px 18px rgba(0,0,0,.45),0 0 0 3px rgba(255,255,255,.4);font:700 15px/1 system-ui,sans-serif;letter-spacing:-1px;transition:transform .15s}
+.slider .grip:focus-visible{outline:3px solid #ffcc33;outline-offset:3px}
+.slider.drag .grip{transform:scale(1.1)}
+.slider .nm{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 24px);font:700 10px/1 system-ui,sans-serif;letter-spacing:.12em;padding:5px 8px;border-radius:99px;white-space:nowrap;background:rgba(0,0,0,.6);color:#fff;transition:opacity .2s}
+.slider .nm.l{right:34px}.slider .nm.r{left:34px}
+.slider .tip{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 72px);left:0;transform:translateX(-50%);font:700 11px/1 system-ui,sans-serif;white-space:nowrap;padding:6px 10px;border-radius:99px;background:#fff;color:#222;box-shadow:0 3px 10px rgba(0,0,0,.35)}
 /* 端にある時は、バーが画面の中に全部見えるよう少し内側へ */
 .slider.edge-r .ln,.slider.edge-r .hit{transform:translateX(-6px)}
+.slider.edge-r .grip{transform:translateX(-30px)}.slider.edge-l .grip{transform:translateX(30px)}
 .slider.edge-l .ln,.slider.edge-l .hit{transform:translateX(6px)}
-.slider.edge-r .tip{transform:translateX(calc(-100% - 16px))}
-.slider.edge-l .tip{transform:translateX(16px)}
+.slider.edge-r .tip{transform:translateX(calc(-100% - 6px))}
+.slider.edge-l .tip{transform:translateX(6px)}
 .slider.edge-r .nm,.slider.edge-l .nm{opacity:0}
 
 /* 出てくる動き（両方のテーマで同じ） */
@@ -305,7 +310,8 @@ footer .copy{margin-top:10px;font-size:10px;line-height:1;letter-spacing:.3em;op
 <div class="slider" id="slider">
   <div class="hit" id="hit" role="slider" tabindex="0" aria-label="テーマの切りかえ（左右に動かす）" aria-valuemin="0" aria-valuemax="100"></div><div class="ln"></div>
   <span class="nm l" id="nmL"></span><span class="nm r" id="nmR"></span>
-  <div class="tip" id="tip">◀ バーを左右に動かして着せかえ ▶</div>
+  <div class="tip" id="tip">▼ 左右に動かして着せかえ</div>
+  <div class="grip" id="grip" aria-hidden="true">◀▶</div>
 </div>
 
 <script>
@@ -435,7 +441,7 @@ let drag=false;
 function move(e){ if(!drag) return; setX(e.clientX/innerWidth*100); e.preventDefault(); }
 function start(e){ drag=true; sl.classList.add('drag'); tip.style.opacity=0; e.target.setPointerCapture&&e.target.setPointerCapture(e.pointerId); move(e); }
 function end(){ if(!drag) return; drag=false; sl.classList.remove('drag'); if(x>92) setX(100); else if(x<8) setX(0); setX(x,true); }
-[grip].forEach(el=>{el.addEventListener('pointerdown',start);el.addEventListener('pointermove',move);el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);});
+[grip,document.getElementById('grip')].forEach(el=>{el.addEventListener('pointerdown',start);el.addEventListener('pointermove',move);el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);});
 grip.addEventListener('keydown',e=>{ if(e.key==='ArrowLeft'){setX(x-5,true);e.preventDefault();} if(e.key==='ArrowRight'){setX(x+5,true);e.preventDefault();} });
 grip.addEventListener('dblclick',()=>setX(x>50?0:100,true));
 
