@@ -14,7 +14,9 @@
   /* 縦置き（モニターを右に90度回す）：ページ全体を左に90度回す */
   body.v #stage{width:100vh;height:100vw;inset:auto;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-90deg)}
   #keep{position:fixed;width:2px;height:2px;opacity:0.01;left:0;bottom:0;pointer-events:none}
-  #hint{position:fixed;left:8px;bottom:6px;font:12px sans-serif;color:#bbb}
+  #hint{position:fixed;left:50%;bottom:2vh;transform:translateX(-50%);font:bold 2.2vh sans-serif;color:#fff;background:rgba(0,0,0,.6);padding:.6vh 1.6vh;border-radius:1vh;z-index:9}
+  #hint:empty{display:none}
+  body.v #hint{left:auto;right:2vw;bottom:auto;top:50%;transform:translate(50%,-50%) rotate(-90deg);transform-origin:center;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -50,7 +52,21 @@ setInterval(function(){
 /* 1時間ごとに読み直す（画像を差し替えたら、遅くとも1時間で反映） */
 setTimeout(function(){ location.reload(); }, 3600 * 1000);
 var k = document.getElementById("keep"); var p = k.play && k.play(); if (p && p.catch) p.catch(function(){});
-document.getElementById("hint").textContent = "";
+/* 全画面：リモコンの決定ボタン（どのボタンでも）を押すと全画面にする。Silk のメニューに全画面が無い時のため */
+var hint = document.getElementById("hint");
+function isFull(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+function goFull(){
+  if (isFull()) return;
+  var el = document.documentElement;
+  var f = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (f) { try { var r = f.call(el); if (r && r.catch) r.catch(function(){}); } catch(e){} }
+}
+function showHint(){ hint.textContent = isFull() ? "" : "リモコンの決定ボタンを押すと全画面になります"; }
+document.addEventListener("keydown", goFull);
+document.addEventListener("click", goFull);
+document.addEventListener("fullscreenchange", showHint);
+document.addEventListener("webkitfullscreenchange", showHint);
+showHint();
 /* ネットが切れても流れ続けるように、ページと画像をSilkの中に保存する */
 if ("serviceWorker" in navigator) { navigator.serviceWorker.register("sw.js").catch(function(){}); }
 </script>
