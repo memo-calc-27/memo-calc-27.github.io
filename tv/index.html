@@ -49,8 +49,18 @@ setInterval(function(){
   cur = (cur + 1) % slides.length;
   slides[cur].classList.add("on");
 }, sec * 1000);
-/* 1時間ごとに読み直す（画像を差し替えたら、遅くとも1時間で反映） */
-setTimeout(function(){ location.reload(); }, 3600 * 1000);
+/* 1時間ごとに画像だけ取り直す（画像を差し替えたら、遅くとも1時間で反映）。
+   ページを読み直すと全画面が外れるので、ページはそのままにする（12/11 14:55） */
+setInterval(function(){
+  var t = Date.now();
+  Array.prototype.forEach.call(stage.querySelectorAll("img"), function(im){
+    var base = im.getAttribute("data-src") || im.getAttribute("src");
+    im.setAttribute("data-src", base);
+    var n = new Image();
+    n.onload = function(){ im.src = n.src; };
+    n.src = base + "?t=" + t;
+  });
+}, 3600 * 1000);
 var k = document.getElementById("keep"); var p = k.play && k.play(); if (p && p.catch) p.catch(function(){});
 /* 全画面：リモコンの決定ボタン（どのボタンでも）を押すと全画面にする。Silk のメニューに全画面が無い時のため */
 var hint = document.getElementById("hint");
