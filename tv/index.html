@@ -13,7 +13,7 @@
 </style>
 </head>
 <body>
-<video id="mv" muted autoplay playsinline preload="auto"></video>
+<video id="mv" muted autoplay playsinline preload="auto" loop></video>
 <div id="hint"></div>
 <script>
 /* 店頭スライドショー（2026-12-11 15:45 動画にした）
@@ -37,11 +37,20 @@ mv.addEventListener("ended", function(){
 });
 mv.addEventListener("error", function(){ setTimeout(function(){ mv.src = file; play(); }, 10000); });
 play();
+/* Fire TV に「再生中の動画」として知らせる */
+if ("mediaSession" in navigator) {
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({title: "金城おばあさんの店", artist: "店頭スライドショー"});
+    navigator.mediaSession.playbackState = "playing";
+  } catch(e){}
+}
 
 /* 全画面：リモコンの決定ボタン（どのボタンでも）を押すと全画面にする */
 var hint = document.getElementById("hint");
 function isFull(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
 function goFull(){
+  /* 決定ボタンを押した時に音ありにする（動画の音は無音）。Fire TV に「動画を再生中」と分かってもらうため（12/13） */
+  mv.muted = false; mv.volume = 1;
   play();
   if (isFull()) return;
   var el = document.documentElement;
