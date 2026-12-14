@@ -130,7 +130,7 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
   </div>
 
   <div class="card">
-    <h2><span class="n">1</span>お届け先</h2>
+    <h2><span class="n">1</span><span id="aHead">お届け先</span></h2>
     <div class="last" id="lastBox" hidden>
       <p class="t">前回と同じお届け先にお送りします</p>
       <p class="a" id="lastTxt"></p>
@@ -147,6 +147,19 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
     <label class="f">ご住所（市区町村から）<span class="req">必須</span><input id="addr" autocomplete="address-line1" placeholder="例）大阪市生野区鶴橋1-1-14 ○○マンション101"></label>
     <p class="hint" id="zipHint" style="margin:-6px 0 0">郵便番号を入れると、市区町村まで自動で入ります。</p>
     </div>
+    <!-- お届け先を別にする（2026-12-14 しんや：A＝ご注文の方、B＝お届け先。代引き＝Bからのふつうの注文、振込＝Aが払う形） -->
+    <button type="button" class="bagbtn" id="toOn" style="margin-top:12px">お届け先を別にする<small>贈り物や別のお店へ送る時。上の欄は「ご注文の方」になります</small></button>
+    <div id="toBox" hidden>
+      <h3 style="margin:6px 0 8px;font-size:1rem">お届け先</h3>
+      <label class="f">お名前<span class="req">必須</span><input id="to_name" placeholder="例）金城 太郎"></label>
+      <label class="f">よみがな<input id="to_yomi" placeholder="例）かねしろ たろう"></label>
+      <label class="f">電話番号<span class="req">必須</span><input id="to_tel" type="tel" inputmode="tel" placeholder="例）090-1234-5678"></label>
+      <div class="row2">
+        <label class="f">郵便番号<span class="req">必須</span><input id="to_zip" inputmode="numeric" placeholder="例）544-0031" maxlength="8"></label>
+        <label class="f">都道府県<span class="req">必須</span><select id="to_pref"><option value="">選ぶ</option></select></label>
+      </div>
+      <label class="f">ご住所（市区町村から）<span class="req">必須</span><input id="to_addr" placeholder="例）大阪市生野区鶴橋1-1-14"></label>
+    </div>
   </div>
 
   <div class="card">
@@ -161,6 +174,8 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
       <button type="button" data-v="代引き">代引き<small>お届けの時に</small></button>
       <button type="button" data-v="振込">お振込み<small>あとで口座をご案内</small></button>
     </div>
+    <label class="f" id="payNameBox" hidden style="margin-top:10px">お振込みの名義（ご氏名）<span class="req">必須</span><input id="payName" placeholder="例）カネシロ ハナコ"></label>
+    <p class="hint" id="toPayHint" hidden></p>
   </div>
 
   <div class="card">
@@ -294,6 +309,7 @@ var WD = "日月火水木金土";
 var md = function(s){ var d = new Date(s + "T00:00"); return (d.getMonth() + 1) + "月" + d.getDate() + "日（" + WD.charAt(d.getDay()) + "）"; };
 
 $("pref").innerHTML = '<option value="">選ぶ</option>' + PREFS.map(function(p){ return '<option value="' + p + '">' + prefFull(p) + '</option>'; }).join("");
+$("to_pref").innerHTML = $("pref").innerHTML;
 
 // お届け希望日（2026-12-07 しんや）：発送日は注文の日と時刻で決める。お届けは発送日の次の日から
 //  平日：14時までは当日発送、14時を過ぎたら翌日発送。土日祝：14時までは翌日発送、14時を過ぎたら翌々日発送（人が少なく、書類は前の日に済ませたい）
@@ -480,7 +496,7 @@ function quote(){
   });
   var q = {sub: sub, tax: Math.round(sub * 0.08), unknown: unknown, ship: 0, cod: 0, boxes: 0, cool: false, ok: false};
   if (!FARE) { q.need = "fare"; return q; }
-  var pref = $("pref").value; if (!pref){ q.need = "県"; return q; }
+  var pref = st.toOn ? $("to_pref").value : $("pref").value; if (!pref){ q.need = "県"; return q; }   /* お届け先を別にした時は、お届け先の県で送料（2026-12-14） */
   if (!its.length){ q.need = unknown.length ? "" : "商品"; return q; }
   var cool = FARE.kit.coolAutoOf(its) === "あり" ? "あり" : "";
   var car = FORM && FARE.kit.carrierAuto ? FARE.kit.carrierAuto({form: "卸", items: its, slot: $("slot").value}).carrier : "ヤマト";   /* 2026-12-07 */
@@ -533,7 +549,32 @@ $("pay").addEventListener("click", function(e){
   var b = e.target.closest("button[data-v]"); if (!b) return;
   st.pay = b.getAttribute("data-v");
   Array.prototype.forEach.call($("pay").querySelectorAll("button"), function(x){ x.classList.toggle("on", x === b); });
-  drawSum();
+  toDraw(); drawSum();
+});
+/* ===== お届け先を別にする（2026-12-14 しんや） ===== */
+st.toOn = false;
+function toDraw(){
+  $("toOn").classList.toggle("on", st.toOn); $("toBox").hidden = !st.toOn;
+  $("aHead").textContent = st.toOn ? "ご注文の方" : "お届け先";
+  var pn = st.toOn && st.pay === "振込"; $("payNameBox").hidden = !pn;
+  if (pn && !$("payName").value.trim()) $("payName").value = $("name").value.trim();
+  $("toPayHint").hidden = !st.toOn || !st.pay;
+  $("toPayHint").textContent = st.pay === "代引き" ? "代引きは、お届け先の方がお荷物を受け取る時にお支払いになります。" : st.pay === "振込" ? "お振込みは、ご注文の方からのお支払いになります（お届け先のお荷物には金額を入れません）。" : "";
+}
+$("toOn").addEventListener("click", function(){ st.toOn = !st.toOn; toDraw(); drawSum(); });
+$("to_pref").addEventListener("change", drawSum);
+var lastZipTo = "";
+$("to_zip").addEventListener("input", function(){
+  var d = this.value.replace(/[^0-9０-９]/g, "").replace(/[０-９]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 65248); }).slice(0, 7);
+  this.value = d.length > 3 ? d.slice(0, 3) + "-" + d.slice(3) : d;
+  if (d.length === 7 && d !== lastZipTo){ lastZipTo = d;
+    fetch("https://zipcloud.ibsnet.co.jp/api/search?zipcode=" + d).then(function(r){ return r.json(); }).then(function(j){
+      var r = j && j.results && j.results[0]; if (!r) return;
+      var pf = r.address1.replace(/[都府県]$/, ""); if (PREFS.indexOf(pf) >= 0) $("to_pref").value = pf;
+      var town = r.address2 + r.address3, cur = cleanAddr($("to_addr").value); if (!cur || cur.indexOf(town) !== 0) $("to_addr").value = town + (cur && town.indexOf(cur) !== 0 ? cur : "");
+      drawSum();
+    }).catch(function(){});
+  }
 });
 // 郵便番号はハイフンを自動で。7けたそろったら、県と市区町村を自動で入れる（zipcloud）
 var lastZip = "";
@@ -583,7 +624,9 @@ function collect(){
   });
   var bags = split ? st.bags.map(function(b, k){ return {name: bagLabel(k)}; }) : [];
   return {name: $("name").value.trim(), yomi: $("yomi").value.trim(), tel: $("tel").value.trim(), zip: $("zip").value.trim(), pref: $("pref").value, addr: cleanAddr($("addr").value),
-    date: $("date").value, slot: $("slot").value, pay: st.pay, note: $("note").value.trim(), items: items, bags: bags, hp: $("hp").value, dev: dev, form: FORM};
+    date: $("date").value, slot: $("slot").value, pay: st.pay, note: $("note").value.trim(), items: items, bags: bags, hp: $("hp").value, dev: dev, form: FORM,
+    to: st.toOn ? {name: $("to_name").value.trim(), yomi: $("to_yomi").value.trim(), tel: $("to_tel").value.trim(), zip: $("to_zip").value.trim(), pref: $("to_pref").value, addr: cleanAddr($("to_addr").value)} : null,
+    payName: st.toOn && st.pay === "振込" ? $("payName").value.trim() : ""};
 }
 function check(d){
   var ng = [], mark = function(id, bad, label){ $(id).classList.toggle("ng", bad); if (bad) ng.push(label); };
@@ -591,6 +634,9 @@ function check(d){
   mark("zip", d.zip.replace(/[^0-9]/g, "").length !== 7, "郵便番号"); mark("pref", !d.pref, "都道府県"); mark("addr", !d.addr, "ご住所");
   mark("date", !d.date || d.date < $("date").min, "お届け希望日");
   if ($("addrForm").hidden && ["お名前", "電話番号", "郵便番号", "都道府県", "ご住所"].some(function(x){ return ng.indexOf(x) >= 0; })){ $("addrForm").hidden = false; $("lastBox").hidden = true; }
+  ["to_name", "to_tel", "to_zip", "to_pref", "to_addr", "payName"].forEach(function(id){ $(id).classList.remove("ng"); });
+  if (d.to){ mark("to_name", !d.to.name, "お届け先のお名前"); mark("to_tel", d.to.tel.replace(/[^0-9]/g, "").length < 10, "お届け先の電話番号"); mark("to_zip", d.to.zip.replace(/[^0-9]/g, "").length !== 7, "お届け先の郵便番号"); mark("to_pref", !d.to.pref, "お届け先の都道府県"); mark("to_addr", !d.to.addr, "お届け先のご住所"); }
+  if (d.to && d.pay === "振込") mark("payName", !d.payName, "お振込みの名義");
   if (!d.pay) ng.push("お支払い"); if (!d.items.length) ng.push("ご注文の商品");
   else if (d.bags.length){ var empty = d.bags.filter(function(b, k){ return !d.items.some(function(i){ return i.bag === k; }); }).map(function(b){ return "「" + b.name + "」"; }); if (empty.length) ng.push(empty.join("") + "の袋の商品"); }
   return ng;
@@ -617,7 +663,8 @@ $("go").addEventListener("click", function(){
   }).join("\n\n") : d.items.map(row).join("\n");
   if (sub) it += "\n\n商品の小計 " + yen(sub) + "（税抜）　消費税 " + yen(Math.round(sub * 0.08));
   var qf = quoteText(quote(), true); if (qf) it += "\n" + qf;
-  $("cfKv").innerHTML = kv("お名前", d.name + (d.yomi ? "（" + d.yomi + "）" : "")) + kv("電話番号", d.tel) + kv("お届け先", "〒" + d.zip + "\n" + prefFull(d.pref) + d.addr)
+  $("cfKv").innerHTML = (d.to ? kv("ご注文の方", d.name + (d.yomi ? "（" + d.yomi + "）" : "") + "\n" + d.tel + "\n〒" + d.zip + " " + prefFull(d.pref) + d.addr) + kv("お届け先", d.to.name + (d.to.yomi ? "（" + d.to.yomi + "）" : "") + "\n" + d.to.tel + "\n〒" + d.to.zip + " " + prefFull(d.to.pref) + d.to.addr) + (d.payName ? kv("お振込みの名義", d.payName) : "")
+    : kv("お名前", d.name + (d.yomi ? "（" + d.yomi + "）" : "")) + kv("電話番号", d.tel) + kv("お届け先", "〒" + d.zip + "\n" + prefFull(d.pref) + d.addr))
     + kv("お届け日", md(d.date) + "　" + (d.slot || "時間指定なし")) + kv("お支払い", d.pay === "振込" ? "お振込み" : "代引き") + kv("商品", it) + kv("ひとこと", d.note);
   $("err2").hidden = true; show("vCf");
 });
@@ -636,7 +683,7 @@ function send(d){
       $("doneNo").textContent = "受付番号 " + r.no; show("vDone");
       if (window.liff && liff.isInClient && liff.isInClient()){
         $("close").hidden = false;
-        var lines = ["【ご注文" + (FORM ? "（卸）" : "") + (TEST ? "（テスト）" : "") + "】" + r.no, d.name + " 様", md(d.date) + " " + (d.slot || "時間指定なし"), (d.pay === "振込" ? "お振込み" : "代引き")]
+        var lines = ["【ご注文" + (FORM ? "（卸）" : "") + (TEST ? "（テスト）" : "") + "】" + r.no, d.name + " 様" + (d.to ? "（お届け先：" + d.to.name + " 様）" : ""), md(d.date) + " " + (d.slot || "時間指定なし"), (d.pay === "振込" ? "お振込み" : "代引き")]
           .concat((function(){
             var m = function(i){ return i.free ? "・" + i.free : "・" + i.name + "（" + i.size + "）×" + i.qty; };
             if (!d.bags.length) return d.items.map(m);
