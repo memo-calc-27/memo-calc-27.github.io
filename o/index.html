@@ -84,6 +84,7 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
 .ome{border-radius:10px;padding:10px 12px;font-size:.88rem;margin:0 0 12px;background:#e8f0f8;color:#1f4e79}
 .reg h2{color:#1f4e79}.reg .n{background:#1f4e79!important}.reg .done{padding:6px 0;text-align:left}
 #pList .pc{font-size:.95rem;margin:14px 0 6px;color:#1f4e79}#pList .pt{width:100%;border-collapse:collapse;font-size:.9rem}#pList .pt td{border-bottom:1px solid #e5e5e5;padding:6px 4px;vertical-align:top}#pList .pt td.r{text-align:right;white-space:nowrap}#pList .pt td:first-child{width:7.5em;word-break:keep-all}#pList .pt small{display:block;color:#666;font-size:.72rem;white-space:normal;max-width:8.5em;margin-left:auto}#pList .pt .w{color:#666;font-size:.8rem}
+#items details.gen{margin-top:18px;border:1px dashed #b9b9b9;border-radius:10px;padding:6px 10px;background:#fafafa}#items details.gen>summary{font-weight:700;color:#555;cursor:pointer;padding:6px 0}
 .oroshi{position:sticky;top:0;z-index:5;background:#1f4e79;color:#fff;text-align:center;font-weight:700;font-size:.9rem;padding:6px 8px}
 [hidden]{display:none!important}
 </style>
@@ -236,24 +237,30 @@ var PREFS = ["北海道","青森","岩手","宮城","秋田","山形","福島","
 var prefFull = function(p){ return p === "北海道" ? p : p === "東京" ? "東京都" : (p === "大阪" || p === "京都") ? p + "府" : p + "県"; };
 // 商品（2026-12-06 段⑥）：画面には書かない。受け口が渡す「品書き」（商品マスタの「出す所」に LINE がある行）から作る
 //  品書きの1行＝商品マスタの1行（行コード）。ボタンは品書きに書いてある物（規格と重さ・値段）。送るのは 行コード と 重さ と 数
-var PRODUCTS = [], CATS = [], MENU_VER = "", MFG = [], INC = [];   /* INC：送料・手数料込みの行コード（2026-12-13） */   /* MFG：製造に関わる行コード（卸の品書きだけに付いて来る） */
+var PRODUCTS = [], CATS = [], GCATS = [], MENU_VER = "", MFG = [], INC = [];   /* GCATS：卸のフォームの一番下「一般のお客様向けの商品」の分類（2026-12-14 しんや） */   /* INC：送料・手数料込みの行コード（2026-12-13） */   /* MFG：製造に関わる行コード（卸の品書きだけに付いて来る） */
 var MENU_KEY = FORM ? "lineMenuOroshi" : "lineMenu";
 var gtxt = function(g){ return g >= 1000 ? (g / 1000) + "kg" : g + "g"; };
 // LINEの画面での見せ方（この画面だけが使う。I16）：お客様に見せる商品名・規格名。無い物は商品マスタの名前のまま
 var LINE_NAMES = {S001: "スルメキムチ", S015: "山芋キムチ", S008: "チギリ明太", P006: "蒸し豚 真空パック"};
 var LINE_SPEC = {"P002-01": "指定なし", "P006-01": "1パック"};
-function buildMenu(rows){
-  rows = rows || []; PRODUCTS = []; CATS = []; MFG = rows.filter(function(r){ return r.mfg; }).map(function(r){ return r.row; });
+function buildMenu(rows, gen){
+  rows = rows || []; PRODUCTS = []; CATS = []; GCATS = [];
+  /* 卸のフォーム：一般（小売）の品書きを一番下に畳んで出す（2026-12-14 しんや「一般のお客様向けの商品はこちら」）。卸の品書きにある行と、印の行がある商品は出さない */
+  var inW = {}; rows.forEach(function(r){ inW[r.row] = 1; });
+  var onlyG = {}; rows.forEach(function(r){ if (r.only) onlyG[r.item] = 1; });
+  gen = (gen || []).filter(function(r){ return !inW[r.row] && !onlyG[r.item]; }).map(function(r){ return Object.assign({}, r, {gen: true}); });
+  rows = rows.concat(gen);
+  MFG = rows.filter(function(r){ return r.mfg; }).map(function(r){ return r.row; });
   /* 印のお客様だけの行（only）がある商品は、同じ商品のほかの規格を出さない（2026-12-13 しんや「チャンジャ以外は出す」）。印の行は受け口がその印の人にだけ渡す */
   var onlyItem = {}; rows.forEach(function(r){ if (r.only) onlyItem[r.item] = 1; });
   rows = rows.filter(function(r){ return r.only || !onlyItem[r.item]; });
   INC = rows.filter(function(r){ return r.inc; }).map(function(r){ return r.row; });
   var isW = function(s){ return /^[0-9.]+\s*(g|kg)$/i.test(String(s || "").trim()); };   /* 量り売りでも、規格がみな重さ（1kg・10kg・18kg：卸のチャンジャ）なら部位ではない。豚肉（1kg・ロース…）は今までどおり部位。並べてボタンを出す（2026-12-08 しんや：卸のフォームにチャンジャの大容量が出ない） */
-  var nFree = {}, nNamed = {}; rows.forEach(function(r){ if (r.free){ nFree[r.item] = (nFree[r.item] || 0) + 1; if (!isW(r.spec)) nNamed[r.item] = 1; } });
+  var nFree = {}, nNamed = {}, gk = function(r){ return (r.gen ? "g:" : "") + r.item; }; rows.forEach(function(r){ if (r.free){ nFree[gk(r)] = (nFree[gk(r)] || 0) + 1; if (!isW(r.spec)) nNamed[gk(r)] = 1; } });
   var by = {};
   rows.forEach(function(r){
-    var p = by[r.item]; if (!p){ p = by[r.item] = {cat: r.cat, code: r.item, name: LINE_NAMES[r.item] || r.name, packs: [], parts: []}; PRODUCTS.push(p); if (CATS.indexOf(r.cat) < 0) CATS.push(r.cat); }
-    var sp = LINE_SPEC[r.row] || r.spec, part = r.free && nNamed[r.item] && nFree[r.item] > 1;   // 量り売りの行が2つ以上（豚肉の部位）：部位を選ぶ欄にして、ボタンは選んだ部位の分だけ出す
+    var p = by[gk(r)]; if (!p){ p = by[gk(r)] = {cat: r.cat, code: r.item, name: LINE_NAMES[r.item] || r.name, packs: [], parts: [], gen: !!r.gen}; PRODUCTS.push(p); var cs = r.gen ? GCATS : CATS; if (cs.indexOf(r.cat) < 0) cs.push(r.cat); }
+    var sp = LINE_SPEC[r.row] || r.spec, part = r.free && nNamed[gk(r)] && nFree[gk(r)] > 1;   // 量り売りの行が2つ以上（豚肉の部位）：部位を選ぶ欄にして、ボタンは選んだ部位の分だけ出す
     if (part) p.parts.push({row: r.row, label: sp});
     (r.buttons || []).forEach(function(b, n){
       p.packs.push({key: r.row + "_" + n, row: r.row, g: b.g, s: r.free ? b.label : sp, w: r.free ? "" : (b.g ? gtxt(b.g) : ""), y: b.yen, part: part ? sp : "", kg: FORM && r.free && b.g ? Math.round(b.yen * 1000 / b.g) : 0, tin: !!r.taxIn, inc: !!r.inc});   /* kg：卸の量り売りは 1kg あたりの値段も出す（2026-12-10 しんや「1kg/3000円(税別)って感じで」） */
@@ -311,9 +318,9 @@ function shipDayFor(now){
 
 function drawItems(){
   if (!PRODUCTS.length){ $("items").innerHTML = '<p class="hint">商品の一覧を読み込んでいます…</p>'; drawBags(); drawSum(); return; }
-  $("items").innerHTML = CATS.map(function(c){
+  var catHtml = function(c, g){
     var cnt = 0;
-    var body = PRODUCTS.filter(function(p){ return p.cat === c; }).map(function(p){
+    var body = PRODUCTS.filter(function(p){ return p.cat === c && !!p.gen === g; }).map(function(p){
       p.packs.forEach(function(k){ cnt += cq()[k.key] || 0; });
       var sel = "", show = p.packs;
       if (p.parts.length){
@@ -330,8 +337,12 @@ function drawItems(){
       }).join("");
       return '<div class="prod"><b>' + esc(p.name) + '</b>' + sel + rows + '</div>';
     }).join("");
-    return '<details class="cat" data-c="' + esc(c) + '"' + (st.open[c] ? " open" : "") + '><summary>' + esc(c) + (cnt ? '<span class="cnt">' + cnt + '点</span>' : "") + '</summary>' + body + '</details>';
-  }).join("");
+    var oc = (g ? "g:" : "") + c;
+    return '<details class="cat" data-c="' + esc(oc) + '"' + (st.open[oc] ? " open" : "") + '><summary>' + esc(c) + (cnt ? '<span class="cnt">' + cnt + '点</span>' : "") + '</summary>' + body + '</details>';
+  };
+  var gcnt = 0; PRODUCTS.forEach(function(p){ if (p.gen) p.packs.forEach(function(k){ gcnt += cq()[k.key] || 0; }); });
+  $("items").innerHTML = CATS.map(function(c){ return catHtml(c, false); }).join("")
+    + (GCATS.length ? '<details class="gen" id="genBox"' + (st.open["__gen"] ? " open" : "") + '><summary>一般のお客様向けの商品はこちら' + (gcnt ? '<span class="cnt">' + gcnt + '点</span>' : "") + '</summary><p class="hint">店頭・小売と同じ値段の商品です。卸のご注文と一緒にお送りします。</p>' + GCATS.map(function(c){ return catHtml(c, true); }).join("") + '</details>' : "");
   drawBags();
   drawSum();
 }
@@ -374,7 +385,7 @@ $("bagDel").addEventListener("click", function(){
   st.cur = 0; $("free").value = st.bags[0].free; drawItems();
 });
 $("items").addEventListener("change", function(e){ var t = e.target; if (t.matches && t.matches("select[data-part]")){ st.part[t.getAttribute("data-part")] = t.value; drawItems(); } });
-$("items").addEventListener("toggle", function(e){ var d = e.target; if (d.matches && d.matches("details.cat")) st.open[d.getAttribute("data-c")] = d.open; }, true);
+$("items").addEventListener("toggle", function(e){ var d = e.target; if (d.matches && d.matches("details.cat")) st.open[d.getAttribute("data-c")] = d.open; if (d.id === "genBox") st.open["__gen"] = d.open; }, true);
 $("items").addEventListener("click", function(e){
   var b = e.target.closest("button[data-k]"); if (!b) return;
   var k = b.getAttribute("data-k"), q = cq(); q[k] = Math.max(0, Math.min(99, (q[k] || 0) + (+b.getAttribute("data-d")))); if (!q[k]) delete q[k]; drawItems();
@@ -413,7 +424,7 @@ function drawPrice(){
   $("vLead").hidden = true; $("bar").hidden = true;
   var h1 = document.querySelector("#vIn h1"); if (h1) h1.textContent = "金城おばあさんの店　価格表";
   el.innerHTML = '<h2>価格表</h2>' + CATS.map(function(c){
-    return '<h3 class="pc">' + esc(c) + '</h3><table class="pt">' + PRODUCTS.filter(function(p){ return p.cat === c; }).map(function(p){
+    return '<h3 class="pc">' + esc(c) + '</h3><table class="pt">' + PRODUCTS.filter(function(p){ return p.cat === c && !p.gen; }).map(function(p){
       return p.packs.map(function(k, n){
         var pr = k.inc ? yen(Math.round(k.y * 1.08)) + '<small>税込・送料・代引き手数料込み</small>' : yen(k.y) + '<small>税別' + (k.kg ? '・1kg/' + yen(k.kg) : '') + '</small>';
         return '<tr><td>' + (n ? '' : esc(p.name)) + '</td><td>' + esc((k.part ? k.part + ' ' : '') + k.s) + (k.w ? ' <span class="w">' + esc(k.w) + '</span>' : '') + '</td><td class="r">' + pr + '</td></tr>';
@@ -441,13 +452,17 @@ function loadMenu(){
       if (r && r.ok && r.me) drawMe(r.me);
       if (FORM && !(r && r.ok && r.me && r.me.state === "結んだ")) return;   /* 卸：結んでいない人には品書きを出さない */
       if (!(r && r.ok && r.rows && r.rows.length)){ if (!PRODUCTS.length) $("items").innerHTML = '<p class="err">商品の一覧を読み込めませんでした。開き直してください。</p>'; return; }
-      if (r.ver && r.ver === MENU_VER) return;
-      buildMenu(r.rows); MENU_VER = r.ver || "";
+      var gp = FORM ? fetch(GAS_URL, {method: "POST", body: JSON.stringify(TEST ? {action: "menu", test: true} : {action: "menu"}), headers: {"Content-Type": "text/plain;charset=utf-8"}}).then(function(x){ return x.json(); }).catch(function(){ return null; }) : Promise.resolve(null);   /* 卸のフォームは一般（小売）の品書きも取る（一番下に畳んで出す。2026-12-14） */
+      return gp.then(function(g){
+      var gver = g && g.ok && g.rows ? (g.ver || "") : "", v = (r.ver || "") + (FORM ? "|" + gver : "");
+      if (v && v === MENU_VER) return;
+      buildMenu(r.rows, g && g.ok ? g.rows : []); MENU_VER = v;
       // 前の品書きで選んでいた物のうち、今の品書きに無い物は外す
       var keys = {}; PRODUCTS.forEach(function(p){ p.packs.forEach(function(k){ keys[k.key] = 1; }); });
       st.bags.forEach(function(b){ Object.keys(b.qty).forEach(function(k){ if (!keys[k]) delete b.qty[k]; }); });
       try { localStorage.setItem(MENU_KEY, JSON.stringify({ver: r.ver, rows: r.rows})); } catch (e) {}
       fareRe(); drawItems(); drawPrice();
+      });
     })
     .catch(function(){ if (!PRODUCTS.length) $("items").innerHTML = '<p class="err">電波の状態などで商品の一覧を読み込めませんでした。開き直してください。</p>'; });
 }
