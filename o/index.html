@@ -481,7 +481,7 @@ function drawShip(list, msg){
       + '<p class="shit">' + esc(o.items) + '</p>'
       + '<dl class="shkv">' + (o.ship ? '<dt>' + (o.st === "発送済み" ? "発送日" : "発送予定") + '</dt><dd>' + esc(o.ship) + '</dd>' : '') + (o.date ? '<dt>お届け予定</dt><dd>' + esc(o.date) + (o.slot ? ' ' + esc(o.slot) : '') + '</dd>' : '') + (o.car ? '<dt>運送会社</dt><dd>' + esc(o.car) + '</dd>' : '') + '</dl>'
       + (tr ? '<div class="trks">' + tr + '</div>' : (o.st === "発送済み" ? '<p class="hint">送り状番号は、入りしだいここに出ます。</p>' : '')) + '</div>';
-  }).join("") : '<div class="card"><p class="hint">最近のご注文はありません。</p></div>') + '<p class="hint" style="padding:0 4px">発送から30日以内のご注文と、まだ発送していないご注文を出しています。</p>';
+  }).join("") : '<div class="card"><p class="hint">最近のご注文はありません。</p></div>') + '<p class="hint" style="padding:0 4px">いちばん新しいご注文を1件出しています。発送から1週間で消えます。</p>';
   el.hidden = false;
 }
 function loadShip(){
