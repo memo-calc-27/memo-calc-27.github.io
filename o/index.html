@@ -14,6 +14,18 @@ html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino S
 h1{font-size:1.25rem;margin:8px 0 4px}
 .lead{color:var(--muted);font-size:.9rem;margin:0 0 12px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
+.sh .shtop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.sh .shat{font-size:.9rem;color:var(--muted)}
+.sh .shst{font-size:.85rem;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.sh .shst.st0{background:var(--amber-soft);color:var(--amber)}
+.sh .shst.st1{background:#e8f0fe;color:#1a4fa0}
+.sh .shst.st2{background:#e6f7ec;color:var(--green-dark)}
+.sh .shit{font-weight:700;font-size:1.05rem;margin:0 0 8px}
+.sh .shkv{display:grid;grid-template-columns:6em 1fr;gap:4px 8px;margin:0;font-size:.95rem}
+.sh .shkv dt{color:var(--muted)}
+.sh .shkv dd{margin:0;font-weight:700}
+.sh .trks{display:grid;gap:6px;margin-top:10px}
+.sh .trk{display:block;text-align:center;padding:10px;border-radius:10px;border:2px solid var(--green);color:var(--green-dark);font-weight:700;text-decoration:none}
 .card h2{font-size:1rem;margin:0 0 10px;display:flex;align-items:center;gap:8px}
 .card h2 .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--green);color:#fff;font-size:.8rem}
 label.f{display:block;margin:0 0 12px;font-size:.85rem;color:var(--muted)}
@@ -103,6 +115,7 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
   <div class="err" id="err" hidden></div>
   <p class="ome" id="oMe" hidden></p>
   <div class="card" id="pList" hidden></div>
+  <div id="sList" hidden></div>
   <div class="card reg" id="reg" hidden>
     <h2><span class="n">★</span>はじめての方のご登録</h2>
     <div id="regIn">
@@ -248,6 +261,10 @@ var PRICE = FORM && (function(){   /* 価格表（2026-12-13 しんや「価格�
   try { var q = location.search.replace(/^\?/, "&"), m = q.match(/&liff\.state=([^&]*)/), s2 = m ? decodeURIComponent(m[1]).replace(/^\?/, "&") : ""; return /&v=price(&|$)/.test(q) || /&v=price(&|$)/.test(s2); } catch (e) { return false; }
 })();
 if (PRICE){ document.title = "金城おばあさんの店 価格表（飲食店様・卸業者様用）"; }
+var SHIPV = (function(){   /* 配送状況（2026-12-15 しんや：リッチメニュー「配送状況」）：?v=ship。開いた本人の注文だけ */
+  try { var q = location.search.replace(/^\?/, "&"), m = q.match(/&liff\.state=([^&]*)/), s2 = m ? decodeURIComponent(m[1]).replace(/^\?/, "&") : ""; return /&v=ship(&|$)/.test(q) || /&v=ship(&|$)/.test(s2); } catch (e) { return false; }
+})();
+if (SHIPV){ document.title = "金城おばあさんの店 配送状況"; }
 var PREFS = ["北海道","青森","岩手","宮城","秋田","山形","福島","茨城","栃木","群馬","埼玉","千葉","東京","神奈川","新潟","富山","石川","福井","山梨","長野","岐阜","静岡","愛知","三重","滋賀","京都","大阪","兵庫","奈良","和歌山","鳥取","島根","岡山","広島","山口","徳島","香川","愛媛","高知","福岡","佐賀","長崎","熊本","大分","宮崎","鹿児島","沖縄"];
 var prefFull = function(p){ return p === "北海道" ? p : p === "東京" ? "東京都" : (p === "大阪" || p === "京都") ? p + "府" : p + "県"; };
 // 商品（2026-12-06 段⑥）：画面には書かない。受け口が渡す「品書き」（商品マスタの「出す所」に LINE がある行）から作る
@@ -448,6 +465,35 @@ function drawPrice(){
     }).join("") + '</table>';
   }).join("") + '<p class="hint">送料・代引き手数料は別です（「込み」と書いた品を除く）。ご注文はトーク画面の下のメニュー「ご注文」からどうぞ。</p>';
   el.hidden = false;
+}
+/* ===== 配送状況（2026-12-15）：受け口が本人の注文だけ渡す。{at, items, st, ship, date, slot, car, trk:[]} ===== */
+var TRK_URL = {"ヤマト": function(n){ return "https://jizen.kuronekoyamato.co.jp/jizen/servlet/crjz.b.NQ0010?id=" + encodeURIComponent(n); }, "佐川": function(n){ return "https://k2k.sagawa-exp.co.jp/p/web/okurijosearch.do?okurijoNo=" + encodeURIComponent(n); }};
+function drawShip(list, msg){
+  if (!SHIPV) return;
+  document.querySelectorAll("#vIn > *:not(h1):not(#sList)").forEach(function(e){ e.hidden = true; });
+  var bar = $("bar"); if (bar) bar.hidden = true;
+  var h1 = document.querySelector("#vIn h1"); if (h1) h1.textContent = "金城おばあさんの店　配送状況";
+  var el = $("sList"), ST = {"受付済み": "st0", "準備中": "st1", "発送済み": "st2", "お渡し済み": "st2"};
+  if (msg){ el.innerHTML = '<div class="card"><p class="hint">' + esc(msg) + '</p></div>'; el.hidden = false; return; }
+  el.innerHTML = (list && list.length ? list.map(function(o){
+    var tr = (o.trk || []).map(function(x){ var n = x && x.n ? x.n : String(x || ""), u = TRK_URL[x && x.c ? x.c : o.car]; return u ? '<a class="trk" href="' + u(n) + '" target="_blank" rel="noopener">' + esc(n) + ' を追跡する ↗</a>' : '<span class="trk">' + esc(n) + '</span>'; }).join("");
+    return '<div class="card sh"><div class="shtop"><span class="shat">' + esc(o.at) + ' のご注文</span><span class="shst ' + (ST[o.st] || "st0") + '">' + esc(o.st) + '</span></div>'
+      + '<p class="shit">' + esc(o.items) + '</p>'
+      + '<dl class="shkv">' + (o.ship ? '<dt>' + (o.st === "発送済み" ? "発送日" : "発送予定") + '</dt><dd>' + esc(o.ship) + '</dd>' : '') + (o.date ? '<dt>お届け予定</dt><dd>' + esc(o.date) + (o.slot ? ' ' + esc(o.slot) : '') + '</dd>' : '') + (o.car ? '<dt>運送会社</dt><dd>' + esc(o.car) + '</dd>' : '') + '</dl>'
+      + (tr ? '<div class="trks">' + tr + '</div>' : (o.st === "発送済み" ? '<p class="hint">送り状番号は、入りしだいここに出ます。</p>' : '')) + '</div>';
+  }).join("") : '<div class="card"><p class="hint">最近のご注文はありません。</p></div>') + '<p class="hint" style="padding:0 4px">発送から30日以内のご注文と、まだ発送していないご注文を出しています。</p>';
+  el.hidden = false;
+}
+function loadShip(){
+  if (!GAS_URL || !LINE.idToken){ drawShip(null, "LINEの確認ができませんでした。LINEのトークから開き直してください。"); return; }
+  fetch(GAS_URL, {method: "POST", body: JSON.stringify({action: "ship", form: FORM || "", idToken: LINE.idToken}), headers: {"Content-Type": "text/plain;charset=utf-8"}})
+    .then(function(r){ return r.json(); })
+    .then(function(r){
+      if (!(r && r.ok)) return drawShip(null, (r && r.msg) || "読み込めませんでした。開き直してください。");
+      if (!r.linked && !(r.list && r.list.length)) return drawShip(null, "ご登録の確認が済むと、ここにご注文の状況が出ます。");
+      drawShip(r.list || []);
+    })
+    .catch(function(){ drawShip(null, "電波の状態などで読み込めませんでした。開き直してください。"); });
 }
 function loadFare(){
   if (!GAS_URL) return;
@@ -765,12 +811,13 @@ function loadLast(){
 })();
 $("lastEdit").addEventListener("click", function(){ $("lastBox").hidden = true; $("addrForm").hidden = false; $("name").focus(); });
 function boot(){
-  oLock(true); if (!FORM) loadMenu(); loadFare();   /* 卸は LINE の本人が分かってから品書きを取りにいく（2026-12-08） */
+  if (SHIPV) drawShip(null, "読み込み中です…");
+  oLock(true); if (!FORM && !SHIPV) loadMenu(); if (!SHIPV) loadFare();   /* 卸は LINE の本人が分かってから品書きを取りにいく（2026-12-08） */
   if (TEST && !/[?&]liff=1/.test(location.search)){ $("boot").hidden = true; return; }   // テスト用の画面（t.html）はLINEの外のブラウザで開いて見るだけ
   if (!window.liff){ $("boot").textContent = "LINEの部品が読み込めませんでした。電波のよい所で開き直してください。"; return; }
   liff.init({liffId: LIFF_ID}).then(function(){
     if (!liff.isLoggedIn()){ liff.login({redirectUri: location.href}); return; }   // LINEの外のブラウザで開いた時だけ
-    LINE.idToken = liff.getIDToken() || ""; loadLast(); if (FORM && LINE.idToken) loadMenu();
+    LINE.idToken = liff.getIDToken() || ""; if (SHIPV){ loadShip(); } else { loadLast(); if (FORM && LINE.idToken) loadMenu(); }
     return liff.getProfile().then(function(p){ LINE.name = p.displayName || ""; if (LINE.name){ $("who").textContent = "LINE：" + LINE.name + " さん"; $("who").hidden = false; } }).catch(function(){});
   }).then(function(){ $("boot").hidden = true; })
     .catch(function(){ $("boot").textContent = "開けませんでした。LINEのトークからもう一度開いてください。"; });
