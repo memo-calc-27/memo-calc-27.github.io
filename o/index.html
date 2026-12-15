@@ -174,7 +174,7 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
       <button type="button" data-v="代引き">代引き<small>お届けの時に</small></button>
       <button type="button" data-v="振込">お振込み<small>あとで口座をご案内</small></button>
     </div>
-    <label class="f" id="payNameBox" hidden style="margin-top:10px">お振込みの名義（ご氏名）<span class="req">必須</span><input id="payName" placeholder="例）カネシロ ハナコ"></label>
+    <label class="f" id="payNameBox" hidden style="margin-top:10px">お振込みの名義（お振込みになる方のお名前・カタカナ）<span class="req">必須</span><input id="payName" placeholder="例）カネシロ ハナコ"></label>
     <p class="hint" id="toPayHint" hidden></p>
   </div>
 
@@ -556,8 +556,7 @@ st.toOn = false;
 function toDraw(){
   $("toOn").classList.toggle("on", st.toOn); $("toBox").hidden = !st.toOn;
   $("aHead").textContent = st.toOn ? "ご注文の方" : "お届け先";
-  var pn = st.toOn && st.pay === "振込"; $("payNameBox").hidden = !pn;
-  if (pn && !$("payName").value.trim()) $("payName").value = $("name").value.trim();
+  var pn = st.pay === "振込"; $("payNameBox").hidden = !pn;   /* 振込の時はいつも名義を必須に（2026-12-15 しんや） */
   $("toPayHint").hidden = !st.toOn || !st.pay;
   $("toPayHint").textContent = st.pay === "代引き" ? "代引きは、お届け先の方がお荷物を受け取る時にお支払いになります。" : st.pay === "振込" ? "お振込みは、ご注文の方からのお支払いになります（お届け先のお荷物には金額を入れません）。" : "";
 }
@@ -626,7 +625,7 @@ function collect(){
   return {name: $("name").value.trim(), yomi: $("yomi").value.trim(), tel: $("tel").value.trim(), zip: $("zip").value.trim(), pref: $("pref").value, addr: cleanAddr($("addr").value),
     date: $("date").value, slot: $("slot").value, pay: st.pay, note: $("note").value.trim(), items: items, bags: bags, hp: $("hp").value, dev: dev, form: FORM,
     to: st.toOn ? {name: $("to_name").value.trim(), yomi: $("to_yomi").value.trim(), tel: $("to_tel").value.trim(), zip: $("to_zip").value.trim(), pref: $("to_pref").value, addr: cleanAddr($("to_addr").value)} : null,
-    payName: st.toOn && st.pay === "振込" ? $("payName").value.trim() : ""};
+    payName: st.pay === "振込" ? $("payName").value.trim() : ""};
 }
 function check(d){
   var ng = [], mark = function(id, bad, label){ $(id).classList.toggle("ng", bad); if (bad) ng.push(label); };
@@ -636,7 +635,7 @@ function check(d){
   if ($("addrForm").hidden && ["お名前", "電話番号", "郵便番号", "都道府県", "ご住所"].some(function(x){ return ng.indexOf(x) >= 0; })){ $("addrForm").hidden = false; $("lastBox").hidden = true; }
   ["to_name", "to_tel", "to_zip", "to_pref", "to_addr", "payName"].forEach(function(id){ $(id).classList.remove("ng"); });
   if (d.to){ mark("to_name", !d.to.name, "お届け先のお名前"); mark("to_tel", d.to.tel.replace(/[^0-9]/g, "").length < 10, "お届け先の電話番号"); mark("to_zip", d.to.zip.replace(/[^0-9]/g, "").length !== 7, "お届け先の郵便番号"); mark("to_pref", !d.to.pref, "お届け先の都道府県"); mark("to_addr", !d.to.addr, "お届け先のご住所"); }
-  if (d.to && d.pay === "振込") mark("payName", !d.payName, "お振込みの名義");
+  if (d.pay === "振込") mark("payName", !d.payName, "お振込みの名義");
   if (!d.pay) ng.push("お支払い"); if (!d.items.length) ng.push("ご注文の商品");
   else if (d.bags.length){ var empty = d.bags.filter(function(b, k){ return !d.items.some(function(i){ return i.bag === k; }); }).map(function(b){ return "「" + b.name + "」"; }); if (empty.length) ng.push(empty.join("") + "の袋の商品"); }
   return ng;
@@ -664,7 +663,7 @@ $("go").addEventListener("click", function(){
   if (sub) it += "\n\n商品の小計 " + yen(sub) + "（税抜）　消費税 " + yen(Math.round(sub * 0.08));
   var qf = quoteText(quote(), true); if (qf) it += "\n" + qf;
   $("cfKv").innerHTML = (d.to ? kv("ご注文の方", d.name + (d.yomi ? "（" + d.yomi + "）" : "") + "\n" + d.tel + "\n〒" + d.zip + " " + prefFull(d.pref) + d.addr) + kv("お届け先", d.to.name + (d.to.yomi ? "（" + d.to.yomi + "）" : "") + "\n" + d.to.tel + "\n〒" + d.to.zip + " " + prefFull(d.to.pref) + d.to.addr) + (d.payName ? kv("お振込みの名義", d.payName) : "")
-    : kv("お名前", d.name + (d.yomi ? "（" + d.yomi + "）" : "")) + kv("電話番号", d.tel) + kv("お届け先", "〒" + d.zip + "\n" + prefFull(d.pref) + d.addr))
+    : kv("お名前", d.name + (d.yomi ? "（" + d.yomi + "）" : "")) + kv("電話番号", d.tel) + kv("お届け先", "〒" + d.zip + "\n" + prefFull(d.pref) + d.addr) + (d.payName ? kv("お振込みの名義", d.payName) : ""))
     + kv("お届け日", md(d.date) + "　" + (d.slot || "時間指定なし")) + kv("お支払い", d.pay === "振込" ? "お振込み" : "代引き") + kv("商品", it) + kv("ひとこと", d.note);
   $("err2").hidden = true; show("vCf");
 });
