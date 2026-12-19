@@ -328,31 +328,33 @@ var md = function(s){ var d = new Date(s + "T00:00"); return (d.getMonth() + 1) 
 $("pref").innerHTML = '<option value="">選ぶ</option>' + PREFS.map(function(p){ return '<option value="' + p + '">' + prefFull(p) + '</option>'; }).join("");
 $("to_pref").innerHTML = $("pref").innerHTML;
 
-// お届け希望日（2026-12-07 しんや）：発送日は注文の日と時刻で決める。お届けは発送日の次の日から
-//  平日：14時までは当日発送、14時を過ぎたら翌日発送。土日祝：14時までは翌日発送、14時を過ぎたら翌々日発送（人が少なく、書類は前の日に済ませたい）
-//  発送日が水曜（定休日）に当たる時は木曜に出す。遠い地域は店から連絡（繁忙期・年末年始は下の SHIP_RUSH・SHIP_OFF）
-//  祝日の表は年ごとに足す（2028年の分まで。2028年の春分 3/20・秋分 9/22 は計算の値。2027年2月の官報で確かめる）
-var HOLIDAYS = ["2026-01-01","2026-01-12","2026-02-11","2026-02-23","2026-03-20","2026-04-29","2026-05-03","2026-05-04","2026-05-05","2026-05-06","2026-07-20","2026-08-11","2026-09-21","2026-09-22","2026-09-23","2026-10-12","2026-11-03","2026-11-23",
-  "2027-01-01","2027-01-11","2027-02-11","2027-02-23","2027-03-21","2027-03-22","2027-04-29","2027-05-03","2027-05-04","2027-05-05","2027-07-19","2027-08-11","2027-09-20","2027-09-23","2027-10-11","2027-11-03","2027-11-23",
-  "2028-01-01","2028-01-10","2028-02-11","2028-02-23","2028-03-20","2028-04-29","2028-05-03","2028-05-04","2028-05-05","2028-07-17","2028-08-11","2028-09-18","2028-09-22","2028-10-09","2028-11-03","2028-11-23"];
-// 年末年始（2026-12-18 しんや）：受注アプリの基本データ「店の設定」の「出荷しない日」「当日発送しない期間」「臨時で出荷する日」と同じ値（変える時は両方）
-//  当日発送しない期間に受けた注文は、土日祝と同じく 14時まで翌日・過ぎたら翌々日に発送。出荷しない日・水曜は次の日に送る（臨時で出荷する日は水曜でも出す）
-var SHIP_OFF = [["2027-01-01", "2027-01-06"]], SHIP_RUSH = [["2026-12-20", "2026-12-31"]], SHIP_EXTRA = [["2026-12-23", "2026-12-23"], ["2026-12-30", "2026-12-30"]];
-function inDays(L, s){ for (var i = 0; i < L.length; i++) if (s >= L[i][0] && s <= L[i][1]) return true; return false; }
-function shipDayFor(now){
-  var j = new Date(now.getTime() + (now.getTimezoneOffset() + 540) * 60000);   // 日本の時刻で決める
-  var day = new Date(j.getFullYear(), j.getMonth(), j.getDate()), late = j.getHours() >= 14;
-  var off = (day.getDay() === 0 || day.getDay() === 6 || HOLIDAYS.indexOf(ymd(day)) >= 0 || inDays(SHIP_RUSH, ymd(day))) ? 1 : 0;
-  var s = new Date(day); s.setDate(s.getDate() + off + (late ? 1 : 0));
-  for (var k = 0; k < 60 && !inDays(SHIP_EXTRA, ymd(s)) && (s.getDay() === 3 || inDays(SHIP_OFF, ymd(s))); k++) s.setDate(s.getDate() + 1);
-  return s;
-}
+// お届け希望日（2026-12-19 しんや：決まりは基本データが源泉）：出荷日の決まり（締め時刻・土日祝・年末年始・定休日）とお届け日数は、受注アプリの手順（fareKit_）と
+//  店の設定・お届け日数の表を、送料の表と一緒に受け口から受け取って計算する（受付アプリ・LINE注文の取り込みと同じ）。この画面には日付の決まりを書かない
+//  いちばん早いお届け＝いちばん早く出せる日＋その県・運送会社の日数（卸で製造に関わる品は佐川の日数）。表がまだ来ていない間は、あした以降
+var ME_MARK = "";   /* 卸で結んだお客様の印（受け口が渡す時だけ。印の運送会社に使う） */
 (function(){
-  var s = shipDayFor(new Date()), d = new Date(s); d.setDate(d.getDate() + 1);
-  $("date").min = ymd(d); $("date").value = ymd(d); var mx = new Date(d); mx.setDate(mx.getDate() + 60); $("date").max = ymd(mx);
-  $("dateHint").textContent = md(ymd(s)) + "に発送して、いちばん早いお届けは " + md(ymd(d)) + " です（北海道・沖縄などは店からご連絡します）。";
+  var j = new Date(Date.now() + 9 * 3600e3); j.setUTCDate(j.getUTCDate() + 1); var d = j.toISOString().slice(0, 10);
+  $("date").min = d; $("date").value = d; var mx = new Date(j); mx.setUTCDate(mx.getUTCDate() + 60); $("date").max = mx.toISOString().slice(0, 10);
+  $("dateHint").textContent = "お届けできる日を確かめています…";
 })();
-
+function carItems(){
+  var its = [];
+  st.bags.forEach(function(b, k){ lineItems(b).forEach(function(i){ var g = Number(i.g) || 0; if (g) its.push({row: i.row, code: i.code, name: i.name, size: "", g: g, qty: i.qty}); }); });
+  return its;
+}
+function carOf(its, pref){
+  if (!FORM || !FARE || !FARE.kit.carrierAuto) return "ヤマト";
+  var sh = (FARE.r && FARE.r.data && FARE.r.data.SHIP) || {};
+  return FARE.kit.carrierAuto({form: "卸", items: its, slot: $("slot").value, rank: ME_MARK, rankCars: sh.rankCars || "", pref: pref || ""}).carrier;
+}
+function updDate(){
+  if (!FARE || !FARE.kit.earliestShip) return;
+  var k = FARE.kit, pref = st.toOn ? $("to_pref").value : $("pref").value, addr = st.toOn ? $("to_addr").value : $("addr").value;
+  var car = carOf(carItems(), pref), L = pref ? k.leadOf(car, pref, addr) : {days: 1, known: false}, es = k.earliestShip(), ea = k.earliestArrive(L.days);
+  var was = $("date").value; $("date").min = ea; if (!was || was < ea) $("date").value = ea;
+  var mx = new Date(ea + "T00:00:00Z"); mx.setUTCDate(mx.getUTCDate() + 60); $("date").max = mx.toISOString().slice(0, 10);
+  $("dateHint").textContent = md(es) + "に発送して、いちばん早いお届けは " + md(ea) + (pref ? "（" + prefFull(pref) + (FORM ? "・" + car : "") + "）" : "（都道府県を選ぶと、その地域の日になります）") + " です。" + (was && was < ea ? "選んでいた日には間に合わないので、" + md(ea) + " にしました。" : "");
+}
 function drawItems(){
   if (!PRODUCTS.length){ $("items").innerHTML = '<p class="hint">商品の一覧を読み込んでいます…</p>'; drawBags(); drawSum(); return; }
   var catHtml = function(c, g){
@@ -433,6 +435,7 @@ function fareUse(r){
   try {
     var mk = new Function(String(r.code) + "\n;return fareKit_;")();
     FARE = {kit: mk(r.data, {dry: new Set(r.dry || []), mfgRows: new Set(MFG), incRows: new Set(INC)}), per: r.per || {}, ver: r.ver, r: r};
+    try { updDate(); } catch (e2) {}   /* お届け日も同じ手順と店の設定で（2026-12-19） */
     return true;
   } catch (e) { FARE = null; return false; }
 }
@@ -515,7 +518,7 @@ function loadMenu(){
   fetch(GAS_URL, {method: "POST", body: JSON.stringify(Object.assign(TEST ? {action: "menu", test: true} : {action: "menu"}, FORM ? {f: FORM} : {}, FORM && LINE.idToken ? {idToken: LINE.idToken} : {})), headers: {"Content-Type": "text/plain;charset=utf-8"}})
     .then(function(r){ return r.json(); })
     .then(function(r){
-      if (r && r.ok && r.me) drawMe(r.me);
+      if (r && r.ok && r.me){ drawMe(r.me); ME_MARK = r.me.mark || ""; }
       if (FORM && !(r && r.ok && r.me && r.me.state === "結んだ")) return;   /* 卸：結んでいない人には品書きを出さない */
       if (!(r && r.ok && r.rows && r.rows.length)){ if (!PRODUCTS.length) $("items").innerHTML = '<p class="err">商品の一覧を読み込めませんでした。開き直してください。</p>'; return; }
       var gp = FORM ? fetch(GAS_URL, {method: "POST", body: JSON.stringify(TEST ? {action: "menu", test: true} : {action: "menu"}), headers: {"Content-Type": "text/plain;charset=utf-8"}}).then(function(x){ return x.json(); }).catch(function(){ return null; }) : Promise.resolve(null);   /* 卸のフォームは一般（小売）の品書きも取る（一番下に畳んで出す。2026-12-14） */
@@ -549,7 +552,7 @@ function quote(){
   var pref = st.toOn ? $("to_pref").value : $("pref").value; if (!pref){ q.need = "県"; return q; }   /* お届け先を別にした時は、お届け先の県で送料（2026-12-14） */
   if (!its.length){ q.need = unknown.length ? "" : "商品"; return q; }
   var cool = FARE.kit.coolAutoOf(its) === "あり" ? "あり" : "";
-  var car = FORM && FARE.kit.carrierAuto ? FARE.kit.carrierAuto({form: "卸", items: its, slot: $("slot").value}).carrier : "ヤマト";   /* 2026-12-07 */
+  var car = carOf(its, pref);   /* 2026-12-07・印の運送会社も（2026-12-19） */
   q.car = car;
   var s = FARE.kit.shipPlan(car, pref, its, cool);
   if (!s || !(s.fee || s.incOff)){ q.need = "店"; q.note = s && s.note; return q; }
@@ -592,6 +595,7 @@ function drawSum(){
   st.bags.forEach(function(b){ lineItems(b).forEach(function(i){ n += i.qty; y += i.qty * i.price; if (INC.indexOf(i.row) >= 0) hasInc = true; }); if (b.free) free = b.free; });
   var qt = n ? quoteText(quote(), false) : "";
   $("sum").innerHTML = n || free ? (n ? n + "点　" : "") + (free ? "＋自由記入" : "") + "<b>" + (y ? "商品 " + (hasInc ? yen(y + Math.round(y * 0.08)) : yen(y)) + (ask ? "＋" : "") + (hasInc ? "（税込）" : "（税抜）") : "")   /* 送料・手数料込みの品がある時は税込で出す（2026-12-13） */ + "</b>" + (qt ? qt.split("\n").map(function(t){ return '<small class="fare">' + esc(t) + "</small>"; }).join("") : "") : "商品を選んでください";
+  try { updDate(); } catch (e) {}   /* 品・県が変わったら、いちばん早いお届け日も（2026-12-19） */
 }
 $("free").addEventListener("input", function(){ drawSum(); drawBags(); });
 $("slot").addEventListener("change", function(){ if (FORM) drawSum(); });
@@ -749,6 +753,7 @@ $("again").addEventListener("click", function(){
 });
 drawItems();
 $("pref").addEventListener("change", drawSum);
+["to_pref", "addr", "to_addr"].forEach(function(id){ $(id).addEventListener("change", function(){ try { updDate(); } catch (e) {} }); });
 var LINE = {};
 // リピーターさん：前回のお届け先（LINE で確かめた本人の分だけ、受け口が返す）を入れて、入力を省く
 function showLast(){
