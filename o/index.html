@@ -374,7 +374,7 @@ function drawItems(){
         return '<div class="pk' + (q ? " on" : "") + '"><div class="sz">' + esc(k.s) + (k.w ? '<span>' + esc(k.w) + '</span>' : "") + (k.inc ? '<span>' + yen(Math.round(k.y * 1.08)) + '</span><span class="kg">税込・送料・代引き手数料込み</span>' : '<span>' + yen(k.y) + '</span>') + (k.kg ? '<span class="kg">1kg/' + yen(k.kg) + (k.tin ? '(税込)' : '(税別)') + '</span>' : '') + '</div>'
           + '<div class="step"><button type="button" data-k="' + esc(k.key) + '" data-d="-1" aria-label="' + esc(p.name + " " + k.s) + 'をへらす">−</button><b>' + q + '</b><button type="button" data-k="' + esc(k.key) + '" data-d="1" aria-label="' + esc(p.name + " " + k.s) + 'をふやす">＋</button></div></div>';
       }).join("");
-      var ck = FORM && p.code === "K001" && !p.gen ? '<p class="hint" style="margin:6px 0 0">18kg より多い量（24kg など）は、下の「上にない商品」の欄に「チャンジャ 24kg」のようにお書きください。金額は店で確かめて、このトークでご連絡します。</p>' : "";   /* 2026-12-22 しんや「自由記入で kg 入力で対応。チャンジャの入力欄に注釈」 */
+      var ck = FORM && p.code === "K001" && !p.gen ? '<div class="pk ckx' + (st.bags[st.cur].ck ? " on" : "") + '"><div class="sz">それ以外の量</div><div class="step"><input id="ckOther" type="text" inputmode="decimal" autocomplete="off" placeholder="例 24" value="' + esc(st.bags[st.cur].ck || "") + '" style="width:4.5em;text-align:right">kg</div></div><p class="hint" style="margin:2px 0 0">24kg など、上のボタンに無い量。金額は店で確かめて、このトークでご連絡します。</p>' : "";   /* 2026-12-22 14:05 しんや「チャンジャの枠の一番下に［それ以外の量］［ ］」。入れた量は自由記入の1行「チャンジャ ○kg」として送る（12/22 決まり：店で受付の［直す］で入れ直す） */
       return '<div class="prod"><b>' + esc(p.name) + '</b>' + sel + rows + ck + '</div>';
     }).join("");
     var oc = (g ? "g:" : "") + c;
@@ -389,20 +389,23 @@ function drawItems(){
 function drawBags(){
   $("bagOn").classList.toggle("on", st.bagOn); $("bagBox").hidden = !st.bagOn;
   if (!st.bagOn) return;
-  $("bagTabs").innerHTML = st.bags.map(function(b, k){ var n = bagCount(b) + (b.free ? 1 : 0); return '<button type="button" data-bag="' + k + '"' + (k === st.cur ? ' class="on"' : "") + '>' + esc(bagLabel(k)) + (n ? "　" + bagCount(b) + "点" + (b.free ? "＋" : "") : "") + '</button>'; }).join("")
+  $("bagTabs").innerHTML = st.bags.map(function(b, k){ var n = bagCount(b) + (bf(b) ? 1 : 0); return '<button type="button" data-bag="' + k + '"' + (k === st.cur ? ' class="on"' : "") + '>' + esc(bagLabel(k)) + (n ? "　" + bagCount(b) + "点" + (bf(b) ? "＋" : "") : "") + '</button>'; }).join("")
     + '<button type="button" class="add" data-bag="add">＋ 袋を足す</button>';   // 袋の数は無制限（2026-12-04 しんや）
   if (document.activeElement !== $("bagName")) $("bagName").value = st.bags[st.cur].name;
   $("bagDel").hidden = st.bags.length < 2;
   $("bagNow").textContent = "いま「" + bagLabel(st.cur) + "」の袋に入れています。袋を押すと切りかわります。";
 }
 function saveFree(){ var b = st.bags[st.cur]; if (b) b.free = $("free").value.trim(); }
+/* チャンジャの「それ以外の量」を自由記入の1行にして足す（2026-12-22） */
+function ckLine(b){ var v = String(b.ck || "").normalize("NFKC").replace(/[^0-9.]/g, ""); return v && Number(v) > 0 ? "チャンジャ " + v + "kg" : ""; }
+function bf(b){ return [ckLine(b), b.free].filter(Boolean).join("\n"); }
 function goBag(k){ saveFree(); delArm = 0; $("bagDel").textContent = "この袋を消す"; st.cur = k; $("free").value = st.bags[k].free; drawItems(); }
 $("bagOn").addEventListener("click", function(){
   saveFree();
   if (!st.bagOn){ st.bagOn = true; if (st.bags.length < 2) st.bags.push({name: "", qty: {}, free: ""}); }
   else {  // やめる：中身を1つにまとめる
     var all = {qty: {}, free: []};
-    st.bags.forEach(function(b){ for (var k in b.qty) all.qty[k] = Math.min(99, (all.qty[k] || 0) + b.qty[k]); if (b.free) all.free.push(b.free); });
+    st.bags.forEach(function(b){ for (var k in b.qty) all.qty[k] = Math.min(99, (all.qty[k] || 0) + b.qty[k]); if (bf(b)) all.free.push(bf(b)); });
     st.bagOn = false; st.bags = [{name: "", qty: all.qty, free: all.free.join("\n")}];
   }
   st.cur = 0; $("free").value = st.bags[0].free; drawItems();
@@ -418,12 +421,13 @@ $("bagName").addEventListener("input", function(){ st.bags[st.cur].name = this.v
 var delArm = 0;
 $("bagDel").addEventListener("click", function(){
   if (st.bags.length < 2) return; saveFree();
-  var b = st.bags[st.cur], has = bagCount(b) > 0 || !!b.free;
+  var b = st.bags[st.cur], has = bagCount(b) > 0 || !!bf(b);
   if (has && Date.now() - delArm > 4000){ delArm = Date.now(); this.textContent = "もう一度押すと中身ごと消えます"; var me = this; setTimeout(function(){ if (Date.now() - delArm >= 4000) me.textContent = "この袋を消す"; }, 4000); return; }
   delArm = 0; this.textContent = "この袋を消す";
   st.bags.splice(st.cur, 1);
   st.cur = 0; $("free").value = st.bags[0].free; drawItems();
 });
+$("items").addEventListener("input", function(e){ if (e.target.id === "ckOther"){ st.bags[st.cur].ck = e.target.value; e.target.closest(".pk").classList.toggle("on", !!ckLine(st.bags[st.cur])); drawSum(); drawBags(); } });
 $("items").addEventListener("change", function(e){ var t = e.target; if (t.matches && t.matches("select[data-part]")){ st.part[t.getAttribute("data-part")] = t.value; drawItems(); } });
 $("items").addEventListener("toggle", function(e){ var d = e.target; if (d.matches && d.matches("details.cat")) st.open[d.getAttribute("data-c")] = d.open; if (d.id === "genBox") st.open["__gen"] = d.open; }, true);
 $("items").addEventListener("click", function(e){
@@ -546,7 +550,7 @@ function quote(){
       var g = Number(i.g) || 0; sub += i.price * i.qty; if (INC.indexOf(i.row) >= 0) subInc += i.price * i.qty;
       if (!g) unknown.push(i.name); else its.push(Object.assign({row: i.row, code: i.code, name: i.name, size: "", g: g, qty: i.qty}, split ? {bag: k} : {}));   // 袋は割らずに箱へ（2026-12-04）
     });
-    if (b.free) unknown.push("自由記入の商品");
+    if (bf(b)) unknown.push("自由記入の商品");
   });
   var q = {sub: sub, tax: Math.round(sub * 0.08), unknown: unknown, ship: 0, cod: 0, boxes: 0, cool: false, ok: false};
   if (!FARE) { q.need = "fare"; return q; }
@@ -593,7 +597,7 @@ function drawSum(){
   var n = 0, y = 0, free = "";
   var ask = false;
   var hasInc = false;
-  st.bags.forEach(function(b){ lineItems(b).forEach(function(i){ n += i.qty; y += i.qty * i.price; if (INC.indexOf(i.row) >= 0) hasInc = true; }); if (b.free) free = b.free; });
+  st.bags.forEach(function(b){ lineItems(b).forEach(function(i){ n += i.qty; y += i.qty * i.price; if (INC.indexOf(i.row) >= 0) hasInc = true; }); if (bf(b)) free = bf(b); });
   var qt = n ? quoteText(quote(), false) : "";
   $("sum").innerHTML = n || free ? (n ? n + "点　" : "") + (free ? "＋自由記入" : "") + "<b>" + (y ? "商品 " + (hasInc ? yen(y + Math.round(y * 0.08)) : yen(y)) + (ask ? "＋" : "") + (hasInc ? "（税込）" : "（税抜）") : "")   /* 送料・手数料込みの品がある時は税込で出す（2026-12-13） */ + "</b>" + (qt ? qt.split("\n").map(function(t){ return '<small class="fare">' + esc(t) + "</small>"; }).join("") : "") : "商品を選んでください";
   try { updDate(); } catch (e) {}   /* 品・県が変わったら、いちばん早いお届け日も（2026-12-19） */
@@ -674,7 +678,7 @@ function collect(){
   var split = splitOn(), items = [];
   st.bags.forEach(function(b, k){
     lineItems(b).forEach(function(i){ items.push(Object.assign({row: i.row, g: i.g, code: i.code, name: i.name, size: i.size, price: i.price, qty: i.qty}, split ? {bag: k} : {})); });
-    if (b.free) items.push(Object.assign({code: "", name: "", size: "", price: 0, qty: 0, free: b.free}, split ? {bag: k} : {}));
+    if (bf(b)) items.push(Object.assign({code: "", name: "", size: "", price: 0, qty: 0, free: bf(b)}, split ? {bag: k} : {}));
   });
   var bags = split ? st.bags.map(function(b, k){ return {name: bagLabel(k)}; }) : [];
   return {name: $("name").value.trim(), yomi: $("yomi").value.trim(), tel: $("tel").value.trim(), zip: $("zip").value.trim(), pref: $("pref").value, addr: cleanAddr($("addr").value),
