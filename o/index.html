@@ -144,6 +144,12 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
 
   <div class="card">
     <h2><span class="n">1</span><span id="aHead">お届け先</span></h2>
+    <!-- 卸で台帳に結んだお客様：台帳の登録の住所へ送る。住所は打たない（2026-12-22 しんや「登録してもらった住所以外へ送る時以外は入力いらない」）。住所は受注アプリが取り込む時に台帳から入れる -->
+    <div class="last" id="regBox" hidden>
+      <p class="t">ご登録の住所にお送りします</p>
+      <p class="a" id="regTxt"></p>
+      <button type="button" class="btn sub" id="regOther">別の所へ送る</button>
+    </div>
     <div class="last" id="lastBox" hidden>
       <p class="t">前回と同じお届け先にお送りします</p>
       <p class="a" id="lastTxt"></p>
@@ -331,7 +337,7 @@ $("to_pref").innerHTML = $("pref").innerHTML;
 // お届け希望日（2026-12-19 しんや：決まりは基本データが源泉）：出荷日の決まり（締め時刻・土日祝・年末年始・定休日）とお届け日数は、受注アプリの手順（fareKit_）と
 //  店の設定・お届け日数の表を、送料の表と一緒に受け口から受け取って計算する（受付アプリ・LINE注文の取り込みと同じ）。この画面には日付の決まりを書かない
 //  いちばん早いお届け＝いちばん早く出せる日＋その県・運送会社の日数（卸で製造に関わる品は佐川の日数）。表がまだ来ていない間は、あした以降
-var ME_MARK = "";   /* 卸で結んだお客様の印（受け口が渡す時だけ。印の運送会社に使う） */
+var ME_MARK = "", REG = null;   /* REG：卸で結んだお客様の台帳の登録の住所〔名前・県・市だけ〕。あれば住所の欄を出さない（2026-12-22） */   /* 卸で結んだお客様の印（受け口が渡す時だけ。印の運送会社に使う） */
 (function(){
   var j = new Date(Date.now() + 9 * 3600e3); j.setUTCDate(j.getUTCDate() + 1); var d = j.toISOString().slice(0, 10);
   $("date").min = d; $("date").value = d; var mx = new Date(j); mx.setUTCDate(mx.getUTCDate() + 60); $("date").max = mx.toISOString().slice(0, 10);
@@ -523,7 +529,7 @@ function loadMenu(){
   fetch(GAS_URL, {method: "POST", body: JSON.stringify(Object.assign(TEST ? {action: "menu", test: true} : {action: "menu"}, FORM ? {f: FORM} : {}, FORM && LINE.idToken ? {idToken: LINE.idToken} : {})), headers: {"Content-Type": "text/plain;charset=utf-8"}})
     .then(function(r){ return r.json(); })
     .then(function(r){
-      if (r && r.ok && r.me){ drawMe(r.me); ME_MARK = r.me.mark || ""; }
+      if (r && r.ok && r.me){ drawMe(r.me); ME_MARK = r.me.mark || ""; if (FORM && r.me.state === "結んだ" && r.me.addr && r.me.addr.name && r.me.addr.pref) setReg(r.me.addr); }
       if (FORM && !(r && r.ok && r.me && r.me.state === "結んだ")) return;   /* 卸：結んでいない人には品書きを出さない */
       if (!(r && r.ok && r.rows && r.rows.length)){ if (!PRODUCTS.length) $("items").innerHTML = '<p class="err">商品の一覧を読み込めませんでした。開き直してください。</p>'; return; }
       var gp = FORM ? fetch(GAS_URL, {method: "POST", body: JSON.stringify(TEST ? {action: "menu", test: true} : {action: "menu"}), headers: {"Content-Type": "text/plain;charset=utf-8"}}).then(function(x){ return x.json(); }).catch(function(){ return null; }) : Promise.resolve(null);   /* 卸のフォームは一般（小売）の品書きも取る（一番下に畳んで出す。2026-12-14） */
@@ -615,6 +621,7 @@ st.toOn = false;
 function toDraw(){
   $("toOn").classList.toggle("on", st.toOn); $("toBox").hidden = !st.toOn;
   $("aHead").textContent = st.toOn ? "ご注文の方" : "お届け先";
+  $("regBox").querySelector(".t").textContent = st.toOn ? "ご注文の方（ご登録のお客様）" : "ご登録の住所にお送りします"; $("regOther").hidden = st.toOn;   /* 2026-12-22 */
   var pn = st.pay === "振込"; $("payNameBox").hidden = !pn;   /* 振込の時はいつも名義を必須に（2026-12-15 しんや） */
   $("toPayHint").hidden = !st.toOn || !st.pay;
   $("toPayHint").textContent = st.pay === "代引き" ? "代引きは、お届け先の方がお荷物を受け取る時にお支払いになります。" : st.pay === "振込" ? "お振込みは、ご注文の方からのお支払いになります（お届け先のお荷物には金額を入れません）。" : "";
@@ -681,15 +688,19 @@ function collect(){
     if (bf(b)) items.push(Object.assign({code: "", name: "", size: "", price: 0, qty: 0, free: bf(b)}, split ? {bag: k} : {}));
   });
   var bags = split ? st.bags.map(function(b, k){ return {name: bagLabel(k)}; }) : [];
-  return {name: $("name").value.trim(), yomi: $("yomi").value.trim(), tel: $("tel").value.trim(), zip: $("zip").value.trim(), pref: $("pref").value, addr: cleanAddr($("addr").value),
+  if (REG) return Object.assign(collectBase(items, bags), {name: REG.name, yomi: "", tel: "", zip: "", pref: REG.pref, addr: "", regAddr: true});
+  return Object.assign(collectBase(items, bags), {name: $("name").value.trim(), yomi: $("yomi").value.trim(), tel: $("tel").value.trim(), zip: $("zip").value.trim(), pref: $("pref").value, addr: cleanAddr($("addr").value)});
+}
+function collectBase(items, bags){
+  return {
     date: $("date").value, slot: $("slot").value, pay: st.pay, note: $("note").value.trim(), items: items, bags: bags, hp: $("hp").value, dev: dev, form: FORM,
     to: st.toOn ? {name: $("to_name").value.trim(), yomi: $("to_yomi").value.trim(), tel: $("to_tel").value.trim(), zip: $("to_zip").value.trim(), pref: $("to_pref").value, addr: cleanAddr($("to_addr").value)} : null,
     payName: st.pay === "振込" ? $("payName").value.trim() : ""};
 }
 function check(d){
   var ng = [], mark = function(id, bad, label){ $(id).classList.toggle("ng", bad); if (bad) ng.push(label); };
-  mark("name", !d.name, "お名前"); mark("tel", d.tel.replace(/[^0-9]/g, "").length < 10, "電話番号");
-  mark("zip", d.zip.replace(/[^0-9]/g, "").length !== 7, "郵便番号"); mark("pref", !d.pref, "都道府県"); mark("addr", !d.addr, "ご住所");
+  if (!d.regAddr){ mark("name", !d.name, "お名前"); mark("tel", d.tel.replace(/[^0-9]/g, "").length < 10, "電話番号");
+  mark("zip", d.zip.replace(/[^0-9]/g, "").length !== 7, "郵便番号"); mark("pref", !d.pref, "都道府県"); mark("addr", !d.addr, "ご住所"); }
   mark("date", !d.date || d.date < $("date").min, "お届け希望日");
   if ($("addrForm").hidden && ["お名前", "電話番号", "郵便番号", "都道府県", "ご住所"].some(function(x){ return ng.indexOf(x) >= 0; })){ $("addrForm").hidden = false; $("lastBox").hidden = true; }
   ["to_name", "to_tel", "to_zip", "to_pref", "to_addr", "payName"].forEach(function(id){ $(id).classList.remove("ng"); });
@@ -721,8 +732,9 @@ $("go").addEventListener("click", function(){
   }).join("\n\n") : d.items.map(row).join("\n");
   if (sub) it += "\n\n商品の小計 " + yen(sub) + "（税抜）　消費税 " + yen(Math.round(sub * 0.08));
   var qf = quoteText(quote(), true); if (qf) it += "\n" + qf;
-  $("cfKv").innerHTML = (d.to ? kv("ご注文の方", d.name + (d.yomi ? "（" + d.yomi + "）" : "") + "\n" + d.tel + "\n〒" + d.zip + " " + prefFull(d.pref) + d.addr) + kv("お届け先", d.to.name + (d.to.yomi ? "（" + d.to.yomi + "）" : "") + "\n" + d.to.tel + "\n〒" + d.to.zip + " " + prefFull(d.to.pref) + d.to.addr) + (d.payName ? kv("お振込みの名義", d.payName) : "")
-    : kv("お名前", d.name + (d.yomi ? "（" + d.yomi + "）" : "")) + kv("電話番号", d.tel) + kv("お届け先", "〒" + d.zip + "\n" + prefFull(d.pref) + d.addr) + (d.payName ? kv("お振込みの名義", d.payName) : ""))
+  var regTxt = REG ? REG.name + " 様\n" + prefFull(REG.pref) + (REG.city || "") + "（ご登録の住所）" : "";
+  $("cfKv").innerHTML = (d.to ? kv("ご注文の方", d.regAddr ? regTxt : d.name + (d.yomi ? "（" + d.yomi + "）" : "") + "\n" + d.tel + "\n〒" + d.zip + " " + prefFull(d.pref) + d.addr) + kv("お届け先", d.to.name + (d.to.yomi ? "（" + d.to.yomi + "）" : "") + "\n" + d.to.tel + "\n〒" + d.to.zip + " " + prefFull(d.to.pref) + d.to.addr) + (d.payName ? kv("お振込みの名義", d.payName) : "")
+    : d.regAddr ? kv("お届け先", regTxt) + (d.payName ? kv("お振込みの名義", d.payName) : "") : kv("お名前", d.name + (d.yomi ? "（" + d.yomi + "）" : "")) + kv("電話番号", d.tel) + kv("お届け先", "〒" + d.zip + "\n" + prefFull(d.pref) + d.addr) + (d.payName ? kv("お振込みの名義", d.payName) : ""))
     + kv("お届け日", md(d.date) + "　" + (d.slot || "時間指定なし")) + kv("お支払い", d.pay === "振込" ? "お振込み" : "代引き") + kv("商品", it) + kv("ひとこと", d.note);
   $("err2").hidden = true; show("vCf");
 });
@@ -761,7 +773,13 @@ $("pref").addEventListener("change", drawSum);
 ["to_pref", "addr", "to_addr"].forEach(function(id){ $(id).addEventListener("change", function(){ try { updDate(); } catch (e) {} }); });
 var LINE = {};
 // リピーターさん：前回のお届け先（LINE で確かめた本人の分だけ、受け口が返す）を入れて、入力を省く
+function setReg(a){
+  REG = a; $("regTxt").textContent = a.name + " 様\n" + prefFull(a.pref) + (a.city || "");
+  $("regBox").hidden = false; $("lastBox").hidden = true; $("addrForm").hidden = true;
+  $("name").value = a.name; if (PREFS.indexOf(a.pref) >= 0) $("pref").value = a.pref; drawSum();
+}
 function showLast(){
+  if (REG) return;
   $("lastTxt").textContent = $("name").value + " 様　" + $("tel").value + "\n〒" + $("zip").value + "　" + prefFull($("pref").value) + $("addr").value;
   $("lastBox").hidden = false; $("addrForm").hidden = true;
 }
@@ -770,7 +788,7 @@ function loadLast(){
   fetch(GAS_URL, {method: "POST", body: JSON.stringify({action: "last", idToken: LINE.idToken}), headers: {"Content-Type": "text/plain;charset=utf-8"}})
     .then(function(r){ return r.json(); })
     .then(function(r){
-      var L = r && r.ok && r.last; if (!L || !L.name || !L.addr) return;
+      var L = r && r.ok && r.last; if (!L || !L.name || !L.addr || REG) return;
       if ($("name").value || $("addr").value) return;   // もう打ち始めていたら触らない
       $("name").value = L.name; $("yomi").value = L.yomi || ""; $("tel").value = L.tel || "";
       var z = String(L.zip || "").replace(/[^0-9]/g, ""); $("zip").value = z.length === 7 ? z.slice(0, 3) + "-" + z.slice(3) : z; lastZip = z;
@@ -825,6 +843,7 @@ function loadLast(){
       .catch(function(){ fail("電波の状態などで送れませんでした。もう一度押してください"); });
   });
 })();
+$("regOther").addEventListener("click", function(){ if (!st.toOn) $("toOn").click(); var t = $("to_name"); if (t){ t.scrollIntoView({block: "center"}); t.focus(); } });
 $("lastEdit").addEventListener("click", function(){ $("lastBox").hidden = true; $("addrForm").hidden = false; $("name").focus(); });
 function boot(){
   if (SHIPV) drawShip(null, "読み込み中です…");
