@@ -374,7 +374,8 @@ function drawItems(){
         return '<div class="pk' + (q ? " on" : "") + '"><div class="sz">' + esc(k.s) + (k.w ? '<span>' + esc(k.w) + '</span>' : "") + (k.inc ? '<span>' + yen(Math.round(k.y * 1.08)) + '</span><span class="kg">税込・送料・代引き手数料込み</span>' : '<span>' + yen(k.y) + '</span>') + (k.kg ? '<span class="kg">1kg/' + yen(k.kg) + (k.tin ? '(税込)' : '(税別)') + '</span>' : '') + '</div>'
           + '<div class="step"><button type="button" data-k="' + esc(k.key) + '" data-d="-1" aria-label="' + esc(p.name + " " + k.s) + 'をへらす">−</button><b>' + q + '</b><button type="button" data-k="' + esc(k.key) + '" data-d="1" aria-label="' + esc(p.name + " " + k.s) + 'をふやす">＋</button></div></div>';
       }).join("");
-      return '<div class="prod"><b>' + esc(p.name) + '</b>' + sel + rows + '</div>';
+      var ck = FORM && p.code === "K001" && !p.gen ? '<p class="hint" style="margin:6px 0 0">18kg より多い量（24kg など）は、下の「上にない商品」の欄に「チャンジャ 24kg」のようにお書きください。金額は店で確かめて、このトークでご連絡します。</p>' : "";   /* 2026-12-22 しんや「自由記入で kg 入力で対応。チャンジャの入力欄に注釈」 */
+      return '<div class="prod"><b>' + esc(p.name) + '</b>' + sel + rows + ck + '</div>';
     }).join("");
     var oc = (g ? "g:" : "") + c;
     return '<details class="cat" data-c="' + esc(oc) + '"' + (st.open[oc] ? " open" : "") + '><summary>' + esc(c) + (cnt ? '<span class="cnt">' + cnt + '点</span>' : "") + '</summary>' + body + '</details>';
@@ -812,6 +813,8 @@ function loadLast(){
       .then(function(r){
         if (!(r && r.ok)) return fail((r && r.msg) || "送れませんでした。もう一度押してください");
         $("regIn").hidden = true; $("regDone").hidden = false; drawMe({login: true, state: "確認中"});
+        /* 登録の申し込みを、お客様の LINE からこのトークにも送る：店から返事を書けるようにする（2026-12-22 しんや「こちらからの能動的な連絡手段がなくて困る」）。受け口が自動で受け付けの返事 */
+        if (window.liff && liff.isInClient && liff.isInClient()) liff.sendMessages([{type: "text", text: "【ご登録の申し込み】" + r.no + "\n" + d.shop + "　" + d.name + " 様"}]).catch(function(){});
         /* お届け先がまだ空なら、登録の内容を入れる */
         if (!$("name").value && !$("addr").value){ $("name").value = d.shop; $("yomi").value = d.shopYomi; $("tel").value = d.tel; $("zip").value = d.zip; lastZip = d.zip.replace(/[^0-9]/g, ""); if (PREFS.indexOf(d.pref) >= 0) $("pref").value = d.pref; $("addr").value = d.addr; drawSum(); }
       })
