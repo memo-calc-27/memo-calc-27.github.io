@@ -111,7 +111,7 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
 <section id="vIn">
   <h1>金城おばあさんの店　ご注文フォーム</h1>
   <p class="who" id="who" hidden></p>
-  <p class="lead" id="vLead">お届け先とご注文の商品を入れて「確認する」を押してください。送料は目安を出します。最後の金額は、店で確認してから LINE でご連絡します。</p>
+  <p class="lead" id="vLead">お届け先とご注文の商品を入れて「確認する」を押してください。送料と合計もその場で出ます。ご注文のあと、注文の内容と金額をこの LINE にお送りします。</p>
   <div class="err" id="err" hidden></div>
   <p class="ome" id="oMe" hidden></p>
   <div class="card" id="pList" hidden></div>
@@ -217,7 +217,7 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
   <h1>ご注文の確認</h1>
   <p class="lead">この内容で送ります。直す時は「戻る」を押してください。</p>
   <div class="card"><div class="kv" id="cfKv"></div></div>
-  <p class="note">送料・代引き手数料・合計は目安です。店で確認してから、最後の金額を LINE でご連絡します。</p>
+  <p class="note">この金額で承ります。上にない商品（自由記入）の分は、店で確かめてから LINE でご連絡します。豚肉は、量った重さで金額が少し変わることがあります。</p>
   <div class="err" id="err2" hidden></div>
 </section>
 
@@ -227,7 +227,7 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
     <div class="ok">✓</div>
     <p>ご注文を受け付けました。</p>
     <div class="no" id="doneNo"></div>
-    <p class="hint">受付番号です。店で確認してから、LINE でご連絡します。</p>
+    <p class="hint">受付番号です。ご注文の内容と金額を、このトークにお送りします。</p>
     <p class="hint" id="sentNote" hidden>ご注文の内容を、このトークにも送りました。</p>
   </div>
   <button type="button" class="btn" style="width:100%;margin-bottom:10px" id="close" hidden>LINEにもどる</button>
@@ -576,16 +576,16 @@ var roomText = function(g){ return g >= 1000 ? (Math.floor(g / 100) / 10) + "kg"
 // 目安の文（下の帯・確認の画面）
 function quoteText(q, long){
   if (q.need === "fare") return "";
-  if (q.need === "県") return long ? "送料：都道府県を選ぶと目安が出ます" : "送料は県を選ぶと出ます";
+  if (q.need === "県") return long ? "送料：都道府県を選ぶと出ます" : "送料は県を選ぶと出ます";
   if (q.need === "店") return "送料：店からご連絡します" + (long && q.note ? "（" + q.note + "）" : "");
   if (!q.ok) return q.unknown.length ? "送料：店からご連絡します" : "";
   var more = q.unknown.length ? "＋" : "";
   var room = q.room != null && !more ? (q.room >= 10 ? "あと" + roomText(q.room) + "までは同じ送料" : "これ以上ふえると送料が上がります") : "";
-  if (!long) return "送料 目安 " + yen(q.ship) + more + (room ? "\n" + room.replace("までは同じ送料", "まで同じ送料") : "");
-  return "送料（目安）" + yen(q.ship) + "（" + (FORM && q.car ? q.car + "・" : "") + (q.cool ? "クール便" : "常温") + (q.boxes > 1 ? "・" + q.boxes + "個口" : "") + "）"
+  if (!long) return "送料 " + yen(q.ship) + more + (room ? "\n" + room.replace("までは同じ送料", "まで同じ送料") : "");
+  return "送料 " + yen(q.ship) + "（" + (FORM && q.car ? q.car + "・" : "") + (q.cool ? "クール便" : "常温") + (q.boxes > 1 ? "・" + q.boxes + "個口" : "") + "）"
     + (room ? "\n　" + room + (/ます$/.test(room) ? "" : "です") : "")   /* 「上がりますです」にならないように（2026-12-07） */
-    + (q.cod ? "\n代引き手数料（目安）" + yen(q.cod) : "")
-    + "\n合計（目安）" + yen(q.total) + more
+    + (q.cod ? "\n代引き手数料 " + yen(q.cod) : "")
+    + "\n合計 " + yen(q.total) + more
     + (q.unknown.length ? "\n※ " + q.unknown.join("・") + "の分は、値段や送料を店からご連絡します" : "");
 }
 function drawSum(){
