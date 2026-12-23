@@ -72,6 +72,8 @@ label.part select{padding:8px 32px 8px 10px;font-size:15px}
 .step{display:flex;align-items:center;gap:6px}
 .step button{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:1.3rem;line-height:1;color:var(--ink)}
 .step b{min-width:22px;text-align:center;font-size:1.05rem}
+.pk.sold .sz{color:var(--muted);text-decoration:line-through}
+.soldTag{display:inline-block;padding:6px 12px;border-radius:999px;background:#eee;color:#b3261e;font-weight:700;font-size:.9rem;white-space:nowrap}
 .hint{font-size:.8rem;color:var(--muted);margin:4px 0 0}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:6}
@@ -301,7 +303,7 @@ function buildMenu(rows, gen){
     var sp = LINE_SPEC[r.row] || r.spec, part = r.free && nNamed[gk(r)] && nFree[gk(r)] > 1;   // 量り売りの行が2つ以上（豚肉の部位）：部位を選ぶ欄にして、ボタンは選んだ部位の分だけ出す
     if (part) p.parts.push({row: r.row, label: sp});
     (r.buttons || []).forEach(function(b, n){
-      p.packs.push({key: r.row + "_" + n, row: r.row, g: b.g, s: r.free ? b.label : sp, w: r.free ? "" : (b.g ? gtxt(b.g) : ""), y: b.yen, part: part ? sp : "", kg: FORM && r.free && b.g ? Math.round(b.yen * 1000 / b.g) : 0, tin: !!r.taxIn, inc: !!r.inc});   /* kg：卸の量り売りは 1kg あたりの値段も出す（2026-12-10 しんや「1kg/3000円(税別)って感じで」） */
+      p.packs.push({key: r.row + "_" + n, row: r.row, g: b.g, s: r.free ? b.label : sp, w: r.free ? "" : (b.g ? gtxt(b.g) : ""), y: b.yen, part: part ? sp : "", kg: FORM && r.free && b.g ? Math.round(b.yen * 1000 / b.g) : 0, tin: !!r.taxIn, inc: !!r.inc, sold: !!r.sold});   /* kg：卸の量り売りは 1kg あたりの値段も出す（2026-12-10 しんや「1kg/3000円(税別)って感じで」） */
     });
   });
 }
@@ -310,7 +312,7 @@ function lineItems(b){
   var out = [];
   PRODUCTS.forEach(function(p){
     p.packs.forEach(function(k){
-      var q = b.qty[k.key] || 0; if (!q) return;
+      var q = b.qty[k.key] || 0; if (!q || k.sold) return;   /* 売り切れの品は送らない（2026-12-23） */
       out.push({key: k.key, row: k.row, g: k.g, code: p.code, name: p.name + (k.part ? "（" + k.part + "）" : ""), size: k.s, price: k.y, qty: q});
     });
   });
@@ -377,6 +379,7 @@ function drawItems(){
       }
       var rows = show.map(function(k){
         var q = cq()[k.key] || 0;
+        if (k.sold) return '<div class="pk sold"><div class="sz">' + esc(k.s) + (k.w ? '<span>' + esc(k.w) + '</span>' : "") + '<span>' + yen(k.inc ? Math.round(k.y * 1.08) : k.y) + '</span></div><div class="step"><span class="soldTag">売り切れ</span></div></div>';   /* 店の設定「LINEの売り切れ」（2026-12-23 しんや） */
         return '<div class="pk' + (q ? " on" : "") + '"><div class="sz">' + esc(k.s) + (k.w ? '<span>' + esc(k.w) + '</span>' : "") + (k.inc ? '<span>' + yen(Math.round(k.y * 1.08)) + '</span><span class="kg">税込・送料・代引き手数料込み</span>' : '<span>' + yen(k.y) + '</span>') + (k.kg ? '<span class="kg">1kg/' + yen(k.kg) + (k.tin ? '(税込)' : '(税別)') + '</span>' : '') + '</div>'
           + '<div class="step"><button type="button" data-k="' + esc(k.key) + '" data-d="-1" aria-label="' + esc(p.name + " " + k.s) + 'をへらす">−</button><b>' + q + '</b><button type="button" data-k="' + esc(k.key) + '" data-d="1" aria-label="' + esc(p.name + " " + k.s) + 'をふやす">＋</button></div></div>';
       }).join("");
@@ -438,7 +441,7 @@ $("items").addEventListener("change", function(e){ var t = e.target; if (t.match
 $("items").addEventListener("toggle", function(e){ var d = e.target; if (d.matches && d.matches("details.cat")) st.open[d.getAttribute("data-c")] = d.open; if (d.id === "genBox") st.open["__gen"] = d.open; }, true);
 $("items").addEventListener("click", function(e){
   var b = e.target.closest("button[data-k]"); if (!b) return;
-  var k = b.getAttribute("data-k"), q = cq(); q[k] = Math.max(0, Math.min(99, (q[k] || 0) + (+b.getAttribute("data-d")))); if (!q[k]) delete q[k]; drawItems();
+  var k = b.getAttribute("data-k"), q = cq(); if (PRODUCTS.some(function(p){ return p.packs.some(function(x){ return x.key === k && x.sold; }); })) return; q[k] = Math.max(0, Math.min(99, (q[k] || 0) + (+b.getAttribute("data-d")))); if (!q[k]) delete q[k]; drawItems();
 });
 // ===== 送料の目安（2026-12-04 しんや）：受付アプリと同じ手順（fareKit_）と同じ表を、受け口から受け取って計算する =====
 var FARE = null;   // {kit, per, ver}
